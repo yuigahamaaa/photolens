@@ -131,6 +131,31 @@ fn empty_metadata(path: &Path) -> PhotoMetadata {
     }
 }
 
+/// 读取 RAW 文件预览图（用于大图显示）
+///
+/// 优先级：内嵌 preview_image（~1600px）> thumbnail_image（~160px）
+/// 都不存在则返回错误
+pub fn read_raw_preview(path: &Path) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
+    use std::fs::File;
+
+    let file = File::open(path)?;
+    let mut rawfile = rawler::RawFile::new(path, file);
+    let decoder = rawler::get_decoder(&mut rawfile)
+        .map_err(|e| format!("RAW 解码器获取失败: {}", e))?;
+
+    // 优先大预览图
+    if let Ok(Some(preview)) = decoder.preview_image(&mut rawfile) {
+        return Ok(preview);
+    }
+
+    // 回退到小缩略图
+    if let Ok(Some(thumb)) = decoder.thumbnail_image(&mut rawfile) {
+        return Ok(thumb);
+    }
+
+    Err("RAW 文件中没有嵌入预览图".into())
+}
+
 /// 生成缩略图
 ///
 /// # 参数
@@ -459,5 +484,40 @@ mod tests {
             }
         }
         let _ = std::fs::remove_dir(&dir);
+    }
+
+    // ── RAW 预览测试 ──
+
+    #[test]
+    fn test_read_raw_preview_nonexistent() {
+        let result = read_raw_preview(std::path::Path::new("/nonexistent/test.ARW"));
+        assert!(result.is_err(), "不存在文件应报错");
+    }
+
+    #[test]
+    fn test_read_raw_preview_on_jpg() {
+        let dir = std::env::temp_dir().join("photolens_test_raw_preview");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("test.jpg");
+        // 创建简单 JPG
+        let img = image::DynamicImage::ImageRgb8(
+            image::RgbImage::from_fn(100, 100, |x, y| image::Rgb([x as u8, y as u8, 128]))
+        );
+        img.save_with_format(&path, image::ImageFormat::Jpeg).unwrap();
+
+        // JPG 文件不能作为 RAW 读取，应该报错
+        let result = read_raw_preview(&path);
+        assert!(result.is_err(), "JPG 文件用 read_raw_preview 应报错");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_all_camera_raw_extensions_supported() {
+        // 验证支持所有主流相机 RAW 格式
+        let exts = crate::core::camera_detector::raw_extensions();
+        for ext in ["arw", "srf", "sr2", "cr2", "cr3", "crw", "nef", "nrw", "raf", "rw2", "orf", "dng"] {
+            assert!(exts.contains(&ext), "应支持 {} 格式", ext);
+        }
     }
 }

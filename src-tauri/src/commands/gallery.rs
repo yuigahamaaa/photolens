@@ -149,27 +149,40 @@ pub fn delete_photo(
 }
 
 /// 获取原图 base64 数据（用于大图预览）
+///
+/// JPG/PNG: 直接读取文件并 base64 编码
+/// RAW (ARW/NEF/CR2/CR3/etc): 提取内嵌 JPEG 预览再 base64
 #[tauri::command]
 pub fn get_image_data(
     filepath: String,
 ) -> Result<String, String> {
+    use base64::Engine;
+
     let path = std::path::Path::new(&filepath);
     if !path.exists() {
         return Err(format!("文件不存在: {}", filepath));
     }
 
-    let data = std::fs::read(path)
-        .map_err(|e| format!("读取文件失败: {}", e))?;
+    // 检测文件类型
+    let detection = crate::core::camera_detector::detect_from_path(path);
+    let is_raw = detection.file_type == crate::core::camera_detector::FileType::Raw;
 
-    use base64::Engine;
-    let mime = if filepath.to_lowercase().ends_with(".jpg") || filepath.to_lowercase().ends_with(".jpeg") {
-        "image/jpeg"
-    } else if filepath.to_lowercase().ends_with(".png") {
-        "image/png"
+    let data = if is_raw {
+        // RAW 文件：提取内嵌 JPEG 预览
+        let img = crate::core::raw_processor::read_raw_preview(path)
+            .map_err(|e| format!("RAW 解码失败: {}", e))?;
+
+        // 编码为 JPEG
+        let mut buf = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut buf, image::ImageFormat::Jpeg)
+            .map_err(|e| format!("JPEG 编码失败: {}", e))?;
+        buf.into_inner()
     } else {
-        "image/jpeg" // RAW/其他格式当作 JPEG
+        std::fs::read(path)
+            .map_err(|e| format!("读取文件失败: {}", e))?
     };
 
+    let mime = "image/jpeg";
     let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
     Ok(format!("data:{};base64,{}", mime, b64))
 }

@@ -314,3 +314,42 @@ fn test_get_image_data_lowercase_jpg() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_get_image_data_raw_format_detection() {
+    // 验证 RAW 扩展名的文件会走 RAW 解码路径（不会 crash）
+    let dir = setup_test_dir("image_data_raw");
+    // 创建假的 RAW 文件（rawler 可能无法解析，但应返回错误而非 panic）
+    std::fs::write(dir.join("test.ARW"), b"fake raw data").unwrap();
+    let path = dir.join("test.ARW");
+
+    let result = app_lib::commands::gallery::get_image_data(
+        path.to_string_lossy().to_string()
+    );
+    // RAW 解码可能成功（提取内嵌图）或失败（无内嵌图），但不应 panic
+    match result {
+        Ok(data) => assert!(data.starts_with("data:image/jpeg;base64,")),
+        Err(e) => assert!(e.contains("RAW") || e.contains("解码器") || e.contains("预览")),
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_get_image_data_decoded_is_valid_jpeg() {
+    let dir = setup_test_dir("image_data_valid");
+    create_test_jpg(&dir, "photo.jpg");
+    let path = dir.join("photo.jpg");
+
+    let result = app_lib::commands::gallery::get_image_data(
+        path.to_string_lossy().to_string()
+    ).unwrap();
+    assert!(result.starts_with("data:image/jpeg;base64,"));
+    let b64 = result.strip_prefix("data:image/jpeg;base64,").unwrap();
+    let decoded = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).unwrap();
+    // 验证是有效的 JPEG（JPEG 文件以 FF D8 开头）
+    assert!(decoded[0] == 0xFF && decoded[1] == 0xD8, "应输出有效 JPEG 数据");
+    assert!(decoded.len() > 100, "JPEG 数据不应太小");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

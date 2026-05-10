@@ -227,8 +227,8 @@ function GalleryPage() {
           ]}
         />
         <Space size={4}>
-          <Button size="small" onClick={() => setZoom((z) => Math.min(20, z * 1.25))}>+</Button>
-          <Button size="small" onClick={() => setZoom((z) => Math.max(0.1, z / 1.25))}>-</Button>
+          <Button size="small" onClick={() => setZoom((z) => Math.min(20, Math.round((z + 0.15) * 100) / 100))}>+</Button>
+          <Button size="small" onClick={() => setZoom((z) => Math.max(0.1, Math.round((z - 0.15) * 100) / 100))}>-</Button>
           <Button size="small" onClick={handleFitScreen}>适合</Button>
         </Space>
         <span style={{ color: colors.textSecondary, fontSize: 12 }}>
