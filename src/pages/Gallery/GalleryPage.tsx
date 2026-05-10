@@ -166,7 +166,16 @@ function GalleryPage() {
 
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
-    setZoom((z) => Math.max(0.1, Math.min(10, z + (e.deltaY > 0 ? -0.1 : 0.1))));
+    const factor = 1.1;
+    setZoom((z) => {
+      const newZ = e.deltaY > 0 ? z / factor : z * factor;
+      return Math.max(0.1, Math.min(20, Math.round(newZ * 100) / 100));
+    });
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  const handleFitScreen = useCallback(() => {
+    setZoom(1); setRotation(0); setPan({ x: 0, y: 0 });
   }, []);
 
   const handleDoubleClick = useCallback(() => {
@@ -185,6 +194,7 @@ function GalleryPage() {
         case "1": case "2": case "3": case "4": case "5": e.preventDefault(); if (photo) handleRate(parseInt(e.key)); break;
         case "0": e.preventDefault(); if (photo) handleRate(0); break;
         case "Delete": case "Backspace": e.preventDefault(); handleDelete(); break;
+        case "Escape": e.preventDefault(); setZoom(1); setRotation(0); setPan({ x: 0, y: 0 }); break;
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -216,6 +226,11 @@ function GalleryPage() {
             { label: "3★+", value: 3 }, { label: "4★+", value: 4 }, { label: "5★", value: 5 },
           ]}
         />
+        <Space size={4}>
+          <Button size="small" onClick={() => setZoom((z) => Math.min(20, z * 1.25))}>+</Button>
+          <Button size="small" onClick={() => setZoom((z) => Math.max(0.1, z / 1.25))}>-</Button>
+          <Button size="small" onClick={handleFitScreen}>适合</Button>
+        </Space>
         <span style={{ color: colors.textSecondary, fontSize: 12 }}>
           {photos.length > 0 ? `${previewIndex + 1} / ${photos.length}` : "无照片"}
           {zoom !== 1 && <span style={{ marginLeft: 8 }}>{Math.round(zoom * 100)}%</span>}

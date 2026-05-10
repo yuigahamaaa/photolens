@@ -12,11 +12,12 @@
   "app": {
     "windows": [
       {
-        "title": "PhotoLens - 照片管理",
-        "width": 800,
-        "height": 600,
+        "title": "PhotoLens",
+        "width": 1400,
+        "height": 900,
         "resizable": true,
-        "fullscreen": false
+        "fullscreen": false,
+        "maximized": true
       }
     ],
     "security": {
