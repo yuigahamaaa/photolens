@@ -145,11 +145,14 @@ pub fn delete_photo(
     Ok(deleted_ids)
 }
 
-/// 读取或生成缩略图 base64
+/// 读取缩略图 base64
+///
+/// 优先从已知路径读取，回退到标准路径。不在此处生成缩略图（太慢，会阻塞图库查询），
+/// 缩略图在导入/扫描时生成，缺失的作为异步任务补全。
 fn read_or_generate_thumbnail(filepath: &str, thumb_path: Option<&str>, hash: &str) -> Option<String> {
     use base64::Engine;
 
-    // 1. 尝试从已知路径读取
+    // 1. 从已知路径读取
     if let Some(tp) = thumb_path {
         if let Ok(data) = std::fs::read(tp) {
             let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
@@ -157,20 +160,24 @@ fn read_or_generate_thumbnail(filepath: &str, thumb_path: Option<&str>, hash: &s
         }
     }
 
-    // 2. 尝试从标准路径读取
-    let std_path = file_manager::get_thumbnail_path(hash).ok()?;
-    if let Ok(data) = std::fs::read(&std_path) {
-        let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
-        return Some(format!("data:image/jpeg;base64,{}", b64));
+    // 2. 从标准路径读取
+    if let Ok(std_path) = file_manager::get_thumbnail_path(hash) {
+        if let Ok(data) = std::fs::read(&std_path) {
+            let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+            return Some(format!("data:image/jpeg;base64,{}", b64));
+        }
     }
 
-    // 3. 缩略图不存在，从源文件生成
+    // 3. 缩略图不存在，只对 JPG 快速生成（RAW 太慢，不阻塞查询）
     let source = std::path::Path::new(filepath);
-    if source.exists() {
-        if raw_processor::generate_thumbnail(source, &std_path, 300).is_ok() {
-            if let Ok(data) = std::fs::read(&std_path) {
-                let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
-                return Some(format!("data:image/jpeg;base64,{}", b64));
+    let lower = filepath.to_lowercase();
+    if source.exists() && (lower.ends_with(".jpg") || lower.ends_with(".jpeg")) {
+        if let Ok(std_path) = file_manager::get_thumbnail_path(hash) {
+            if raw_processor::generate_thumbnail(source, &std_path, 300).is_ok() {
+                if let Ok(data) = std::fs::read(&std_path) {
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+                    return Some(format!("data:image/jpeg;base64,{}", b64));
+                }
             }
         }
     }
