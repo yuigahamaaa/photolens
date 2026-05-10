@@ -4,7 +4,8 @@
  */
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Spin, Empty } from "antd";
+import { Spin, Empty, Select, Button, Space, Popconfirm, message } from "antd";
+import { DeleteOutlined } from "@ant-design/icons";
 import { invoke } from "@tauri-apps/api/core";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useAppStore } from "../../stores/appStore";
@@ -26,10 +27,13 @@ function GalleryPage() {
   const filterFileType = usePhotoStore((s) => s.filterFileType);
   const filterMinRating = usePhotoStore((s) => s.filterMinRating);
   const previewIndex = usePhotoStore((s) => s.previewIndex);
+  const selectedIds = usePhotoStore((s) => s.selectedIds);
   const setPhotos = usePhotoStore((s) => s.setPhotos);
   const setPage = usePhotoStore((s) => s.setPage);
   const setStats = usePhotoStore((s) => s.setStats);
+  const setFilter = usePhotoStore((s) => s.setFilter);
   const setPreviewIndex = usePhotoStore((s) => s.setPreviewIndex);
+  const toggleSelect = usePhotoStore((s) => s.toggleSelect);
 
   const [loading, setLoading] = useState(false);
   const [fullImgSrc, setFullImgSrc] = useState("");
@@ -170,16 +174,22 @@ function GalleryPage() {
     setPan({ x: 0, y: 0 });
   }, []);
 
-  // 键盘切图
+  // 键盘快捷键
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === "ArrowLeft") setPreviewIndex(Math.max(0, previewIndex - 1));
-      if (e.key === "ArrowRight") setPreviewIndex(Math.min(photos.length - 1, previewIndex + 1));
+      const photo = photos[previewIndex];
+      switch (e.key) {
+        case "ArrowLeft": e.preventDefault(); setPreviewIndex(Math.max(0, previewIndex - 1)); break;
+        case "ArrowRight": e.preventDefault(); setPreviewIndex(Math.min(photos.length - 1, previewIndex + 1)); break;
+        case "1": case "2": case "3": case "4": case "5": e.preventDefault(); if (photo) handleRate(parseInt(e.key)); break;
+        case "0": e.preventDefault(); if (photo) handleRate(0); break;
+        case "Delete": case "Backspace": e.preventDefault(); handleDelete(); break;
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [photos.length, previewIndex, setPreviewIndex]);
+  }, [photos, previewIndex, setPreviewIndex, handleRate, handleDelete]);
 
   if (!currentProject) {
     return <div style={{ color: colors.textMuted, textAlign: "center", padding: 40 }}>请先打开项目</div>;
@@ -191,6 +201,21 @@ function GalleryPage() {
       <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 16px", background: colors.bgContent, borderBottom: `1px solid ${colors.border}`, flexShrink: 0 }}>
         {stats && <StatsBar stats={stats} compact />}
         <div style={{ flex: 1 }} />
+        <Select
+          placeholder="文件类型" allowClear style={{ width: 90 }} size="small"
+          value={filterFileType ?? undefined}
+          onChange={(v) => setFilter(currentProject?.id ?? null, v || null, filterMinRating)}
+          options={[{ label: "RAW", value: "raw" }, { label: "JPG", value: "jpg" }, { label: "修图", value: "edited" }]}
+        />
+        <Select
+          style={{ width: 80 }} size="small"
+          value={filterMinRating}
+          onChange={(v) => setFilter(currentProject?.id ?? null, filterFileType, v)}
+          options={[
+            { label: "全部", value: 0 }, { label: "1★+", value: 1 }, { label: "2★+", value: 2 },
+            { label: "3★+", value: 3 }, { label: "4★+", value: 4 }, { label: "5★", value: 5 },
+          ]}
+        />
         <span style={{ color: colors.textSecondary, fontSize: 12 }}>
           {photos.length > 0 ? `${previewIndex + 1} / ${photos.length}` : "无照片"}
           {zoom !== 1 && <span style={{ marginLeft: 8 }}>{Math.round(zoom * 100)}%</span>}
