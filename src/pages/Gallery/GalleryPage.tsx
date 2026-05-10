@@ -34,6 +34,11 @@ function GalleryPage() {
   const [loading, setLoading] = useState(false);
   const [fullImgSrc, setFullImgSrc] = useState("");
   const [fullImgLoading, setFullImgLoading] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef({ startX: 0, startY: 0, panX: 0, panY: 0 });
 
   const photosLengthRef = useRef(photos.length);
   photosLengthRef.current = photos.length;
@@ -130,6 +135,41 @@ function GalleryPage() {
     return () => { cancelled = true; };
   }, [photos, previewIndex]);
 
+  // 切换照片时重置变换
+  useEffect(() => { setZoom(1); setRotation(0); setPan({ x: 0, y: 0 }); }, [previewIndex]);
+
+  // 拖拽
+  const handleMouseDown = useCallback((e: React.MouseEvent) => {
+    if (zoom === 1) return;
+    e.preventDefault();
+    setDragging(true);
+    dragRef.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y };
+  }, [zoom, pan]);
+
+  useEffect(() => {
+    if (!dragging) return;
+    const onMove = (e: MouseEvent) => {
+      setPan({
+        x: dragRef.current.panX + e.clientX - dragRef.current.startX,
+        y: dragRef.current.panY + e.clientY - dragRef.current.startY,
+      });
+    };
+    const onUp = () => setDragging(false);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
+  }, [dragging]);
+
+  const handleWheel = useCallback((e: React.WheelEvent) => {
+    e.preventDefault();
+    setZoom((z) => Math.max(0.1, Math.min(10, z + (e.deltaY > 0 ? -0.1 : 0.1))));
+  }, []);
+
+  const handleDoubleClick = useCallback(() => {
+    setZoom((z) => z === 1 ? 2 : 1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
   // 键盘切图
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -153,20 +193,37 @@ function GalleryPage() {
         <div style={{ flex: 1 }} />
         <span style={{ color: colors.textSecondary, fontSize: 12 }}>
           {photos.length > 0 ? `${previewIndex + 1} / ${photos.length}` : "无照片"}
+          {zoom !== 1 && <span style={{ marginLeft: 8 }}>{Math.round(zoom * 100)}%</span>}
+          {rotation > 0 && <span style={{ marginLeft: 4 }}>{rotation}°</span>}
         </span>
       </div>
 
       {/* 大图预览区 */}
-      <div style={{ flex: 1, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", background: colors.bgPage, overflow: "hidden", minHeight: 0 }}>
+      <div
+        style={{ flex: 1, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", background: colors.bgPage, overflow: "hidden", minHeight: 0 }}
+        onWheel={handleWheel}
+      >
         <Spin spinning={loading || fullImgLoading}>
           {photos.length === 0 && !loading ? (
             <Empty description={<span style={{ color: colors.textMuted }}>当前项目没有照片</span>} />
           ) : photos[previewIndex] ? (
-            <img
-              src={fullImgSrc || photos[previewIndex].thumbnail_data || undefined}
-              alt={photos[previewIndex].filename}
-              style={{ maxWidth: "100%", maxHeight: "60vh", objectFit: "contain" }}
-            />
+            <div
+              onMouseDown={handleMouseDown}
+              onDoubleClick={handleDoubleClick}
+              style={{
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom}) rotate(${rotation}deg)`,
+                transformOrigin: "center center",
+                transition: dragging ? "none" : "transform 0.1s",
+                cursor: zoom > 1 ? (dragging ? "grabbing" : "grab") : "default",
+              }}
+            >
+              <img
+                src={fullImgSrc || photos[previewIndex].thumbnail_data || undefined}
+                alt={photos[previewIndex].filename}
+                draggable={false}
+                style={{ display: "block", maxWidth: zoom === 1 ? "100%" : "none", maxHeight: zoom === 1 ? "60vh" : "none" }}
+              />
+            </div>
           ) : null}
         </Spin>
 
