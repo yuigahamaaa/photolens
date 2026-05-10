@@ -12,6 +12,7 @@ import { colors } from "../../styles/theme";
 import { GALLERY_POLL_INTERVAL_MS, GALLERY_POLL_TIMEOUT_MS } from "../../constants";
 import { listen } from "@tauri-apps/api/event";
 import StatsBar from "./components/StatsBar";
+import StarRating from "./components/StarRating";
 
 function GalleryPage() {
   const currentProject = useAppStore((s) => s.currentProject);
@@ -88,6 +89,31 @@ function GalleryPage() {
     return () => { unlisten.then((fn) => fn()); };
   }, [currentProject?.id, loadGallery, loadStats]);
 
+  const handleRate = useCallback(async (rating: number) => {
+    const photo = photos[previewIndex];
+    if (!photo) return;
+    try {
+      await photoService.updateRating(photo.id, rating);
+      const updated = photos.map((p, i) => i === previewIndex ? { ...p, rating } : p);
+      setPhotos(updated, total);
+    } catch {
+      // ignore
+    }
+  }, [photos, previewIndex, total, setPhotos]);
+
+  const handleDelete = useCallback(async () => {
+    const photo = photos[previewIndex];
+    if (!photo) return;
+    try {
+      await photoService.deletePhoto(photo.id, !!photo.paired_id, false);
+      loadGallery();
+      loadStats();
+      if (previewIndex >= photos.length - 1) setPreviewIndex(Math.max(0, photos.length - 2));
+    } catch {
+      // ignore
+    }
+  }, [photos, previewIndex, setPreviewIndex, loadGallery, loadStats]);
+
   // 键盘切图
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -115,7 +141,7 @@ function GalleryPage() {
       </div>
 
       {/* 大图预览区 */}
-      <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", background: colors.bgPage, overflow: "hidden", minHeight: 0 }}>
+      <div style={{ flex: 1, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", background: colors.bgPage, overflow: "hidden", minHeight: 0 }}>
         <Spin spinning={loading}>
           {photos.length === 0 && !loading ? (
             <Empty description={<span style={{ color: colors.textMuted }}>当前项目没有照片</span>} />
@@ -127,6 +153,13 @@ function GalleryPage() {
             />
           ) : null}
         </Spin>
+
+        {/* 左下角星级评分 */}
+        {photos[previewIndex] && (
+          <div style={{ position: "absolute", bottom: 12, left: 12, zIndex: 10 }}>
+            <StarRating value={photos[previewIndex].rating} onChange={handleRate} size="large" />
+          </div>
+        )}
       </div>
 
       {/* 简易胶片条 */}
