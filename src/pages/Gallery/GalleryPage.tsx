@@ -5,6 +5,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Spin, Empty } from "antd";
+import { invoke } from "@tauri-apps/api/core";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useAppStore } from "../../stores/appStore";
 import { photoService } from "../../services/photoService";
@@ -31,6 +32,8 @@ function GalleryPage() {
   const setPreviewIndex = usePhotoStore((s) => s.setPreviewIndex);
 
   const [loading, setLoading] = useState(false);
+  const [fullImgSrc, setFullImgSrc] = useState("");
+  const [fullImgLoading, setFullImgLoading] = useState(false);
 
   const photosLengthRef = useRef(photos.length);
   photosLengthRef.current = photos.length;
@@ -114,6 +117,19 @@ function GalleryPage() {
     }
   }, [photos, previewIndex, setPreviewIndex, loadGallery, loadStats]);
 
+  // 加载原图
+  useEffect(() => {
+    const photo = photos[previewIndex];
+    if (!photo) { setFullImgSrc(""); return; }
+    let cancelled = false;
+    setFullImgLoading(true);
+    invoke<string>("get_image_data", { filepath: photo.filepath })
+      .then((data) => { if (!cancelled) setFullImgSrc(data); })
+      .catch(() => { if (!cancelled) setFullImgSrc(""); })
+      .finally(() => { if (!cancelled) setFullImgLoading(false); });
+    return () => { cancelled = true; };
+  }, [photos, previewIndex]);
+
   // 键盘切图
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -142,12 +158,12 @@ function GalleryPage() {
 
       {/* 大图预览区 */}
       <div style={{ flex: 1, position: "relative", display: "flex", alignItems: "center", justifyContent: "center", background: colors.bgPage, overflow: "hidden", minHeight: 0 }}>
-        <Spin spinning={loading}>
+        <Spin spinning={loading || fullImgLoading}>
           {photos.length === 0 && !loading ? (
             <Empty description={<span style={{ color: colors.textMuted }}>当前项目没有照片</span>} />
           ) : photos[previewIndex] ? (
             <img
-              src={photos[previewIndex].thumbnail_data || undefined}
+              src={fullImgSrc || photos[previewIndex].thumbnail_data || undefined}
               alt={photos[previewIndex].filename}
               style={{ maxWidth: "100%", maxHeight: "60vh", objectFit: "contain" }}
             />
