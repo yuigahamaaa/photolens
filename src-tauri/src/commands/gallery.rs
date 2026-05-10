@@ -9,7 +9,7 @@
 use tauri::State;
 use crate::AppState;
 use crate::db::photo_repo;
-use crate::core::file_manager;
+use crate::core::{file_manager, raw_processor};
 use crate::constants;
 
 /// 分页获取图库照片（含缩略图 base64 数据）
@@ -43,13 +43,10 @@ pub fn get_gallery(
     let photos_with_thumbs: Vec<serde_json::Value> = result.photos.iter().map(|photo| {
         let mut json = serde_json::to_value(photo).unwrap_or_default();
 
-        // 尝试读取缩略图并转为 base64
-        if let Some(ref thumb_path) = photo.thumbnail_path {
-            if let Ok(data) = std::fs::read(thumb_path) {
-                use base64::Engine;
-                let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
-                json["thumbnail_data"] = serde_json::Value::String(format!("data:image/jpeg;base64,{}", b64));
-            }
+        // 读取或生成缩略图
+        let thumb_b64 = read_or_generate_thumbnail(&photo.filepath, photo.thumbnail_path.as_deref(), photo.hash.as_str());
+        if let Some(b64) = thumb_b64 {
+            json["thumbnail_data"] = serde_json::Value::String(b64);
         }
 
         json
@@ -146,6 +143,39 @@ pub fn delete_photo(
     }
 
     Ok(deleted_ids)
+}
+
+/// 读取或生成缩略图 base64
+fn read_or_generate_thumbnail(filepath: &str, thumb_path: Option<&str>, hash: &str) -> Option<String> {
+    use base64::Engine;
+
+    // 1. 尝试从已知路径读取
+    if let Some(tp) = thumb_path {
+        if let Ok(data) = std::fs::read(tp) {
+            let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+            return Some(format!("data:image/jpeg;base64,{}", b64));
+        }
+    }
+
+    // 2. 尝试从标准路径读取
+    let std_path = file_manager::get_thumbnail_path(hash).ok()?;
+    if let Ok(data) = std::fs::read(&std_path) {
+        let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+        return Some(format!("data:image/jpeg;base64,{}", b64));
+    }
+
+    // 3. 缩略图不存在，从源文件生成
+    let source = std::path::Path::new(filepath);
+    if source.exists() {
+        if raw_processor::generate_thumbnail(source, &std_path, 300).is_ok() {
+            if let Ok(data) = std::fs::read(&std_path) {
+                let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+                return Some(format!("data:image/jpeg;base64,{}", b64));
+            }
+        }
+    }
+
+    None
 }
 
 /// 获取原图 base64 数据（用于大图预览）
