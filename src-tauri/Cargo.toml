@@ -1,0 +1,98 @@
+[package]
+name = "photolens"
+version = "0.1.0"
+description = "PhotoLens - 跨平台摄影师图片管理工具"
+authors = ["PhotoLens Team"]
+license = "MIT"
+repository = ""
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.5.6", features = [] }
+
+[dependencies]
+# Tauri 框架
+tauri = { version = "2.10.3", features = ["devtools"] }
+tauri-plugin-log = "2"
+tauri-plugin-shell = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-single-instance = "2"
+
+# 序列化/反序列化
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# 日志
+log = "0.4"
+env_logger = "0.11"
+
+# 数据库：SQLite（使用 bundled 特性，SQLCipher 加密后续添加）
+rusqlite = { version = "0.31", features = ["bundled"] }
+
+# 异步运行时
+tokio = { version = "1", features = ["full"] }
+
+# Windows 注册表访问（查询已安装程序）
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+
+# RAW 照片解码
+rawler = "0.6"
+
+# 图片处理（缩略图生成）
+image = "0.24"
+
+# EXIF 元数据读取
+kamadak-exif = "0.5"
+
+# 文件哈希（去重/校验）
+blake3 = "1"
+
+# 并行处理（导入加速）
+rayon = "1"
+
+# 唯一标识生成
+uuid = { version = "1", features = ["v4"] }
+
+# 日期时间处理
+chrono = { version = "0.4", features = ["serde"] }
+
+# 目录遍历
+walkdir = "2"
+
+# 回收站（安全删除）
+trash = "5"
+
+# HTTP 客户端（NAS/云端预留）
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+
+# 系统密钥链（安全存储密码）
+keyring = "3"
+
+# 错误处理
+thiserror = "2"
+
+# 正则表达式（文件名匹配）
+regex = "1"
+
+# 跨平台目录获取（用户主目录、数据目录等）
+dirs = "5"
+
+# 异步 trait 支持（人脸识别接口）
+async-trait = "0.1"
+
+# Base64 编码（缩略图传输）
+base64 = "0.22"
+
+# CLI 命令行解析（AI Agent 集成）
+clap = { version = "4", features = ["derive"] }
+
+# HTTP API 服务（Agent 调用）
+axum = "0.7"
+tokio-util = "0.7"

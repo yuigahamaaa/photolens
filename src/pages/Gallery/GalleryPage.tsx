@@ -1,0 +1,155 @@
+/**
+ * 图库页面 — 逐步重建版
+ * Step 1: 验证基本渲染
+ */
+
+import { useEffect, useState, useCallback, useRef } from "react";
+import { Spin, Empty } from "antd";
+import { usePhotoStore } from "../../stores/photoStore";
+import { useAppStore } from "../../stores/appStore";
+import { photoService } from "../../services/photoService";
+import { colors } from "../../styles/theme";
+import { GALLERY_POLL_INTERVAL_MS, GALLERY_POLL_TIMEOUT_MS } from "../../constants";
+import { listen } from "@tauri-apps/api/event";
+import StatsBar from "./components/StatsBar";
+
+function GalleryPage() {
+  const currentProject = useAppStore((s) => s.currentProject);
+
+  const photos = usePhotoStore((s) => s.photos);
+  const total = usePhotoStore((s) => s.total);
+  const page = usePhotoStore((s) => s.page);
+  const pageSize = usePhotoStore((s) => s.pageSize);
+  const stats = usePhotoStore((s) => s.stats);
+  const filterFileType = usePhotoStore((s) => s.filterFileType);
+  const filterMinRating = usePhotoStore((s) => s.filterMinRating);
+  const previewIndex = usePhotoStore((s) => s.previewIndex);
+  const setPhotos = usePhotoStore((s) => s.setPhotos);
+  const setPage = usePhotoStore((s) => s.setPage);
+  const setStats = usePhotoStore((s) => s.setStats);
+  const setPreviewIndex = usePhotoStore((s) => s.setPreviewIndex);
+
+  const [loading, setLoading] = useState(false);
+
+  const photosLengthRef = useRef(photos.length);
+  photosLengthRef.current = photos.length;
+
+  const loadGallery = useCallback(async () => {
+    if (!currentProject) return;
+    setLoading(true);
+    try {
+      const result = await photoService.getGallery({
+        project_id: currentProject.id,
+        file_type: filterFileType ?? undefined,
+        min_rating: filterMinRating > 0 ? filterMinRating : undefined,
+        page,
+        size: pageSize,
+      });
+      setPhotos(result.photos, result.total);
+    } catch (err) {
+      console.error("加载图库失败:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentProject?.id, filterFileType, filterMinRating, page, pageSize, setPhotos]);
+
+  const loadStats = useCallback(async () => {
+    if (!currentProject) return;
+    try {
+      const s = await photoService.getStats(currentProject.id);
+      setStats(s);
+    } catch (err) {
+      console.error("加载统计失败:", err);
+    }
+  }, [currentProject?.id, setStats]);
+
+  useEffect(() => {
+    if (currentProject) {
+      if (page !== 1) { setPage(1); return; }
+      loadGallery();
+      loadStats();
+    }
+  }, [currentProject?.id, page, filterFileType, filterMinRating, loadGallery, loadStats, setPage]);
+
+  useEffect(() => {
+    if (!currentProject) return;
+    const interval = setInterval(() => {
+      if (photosLengthRef.current === 0) { loadGallery(); loadStats(); }
+    }, GALLERY_POLL_INTERVAL_MS);
+    const timeout = setTimeout(() => clearInterval(interval), GALLERY_POLL_TIMEOUT_MS);
+    return () => { clearInterval(interval); clearTimeout(timeout); };
+  }, [currentProject?.id, loadGallery, loadStats]);
+
+  useEffect(() => {
+    if (!currentProject) return;
+    const unlisten = listen<number>("import-completed", (event) => {
+      if (event.payload === currentProject.id) { loadGallery(); loadStats(); }
+    });
+    return () => { unlisten.then((fn) => fn()); };
+  }, [currentProject?.id, loadGallery, loadStats]);
+
+  // 键盘切图
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === "ArrowLeft") setPreviewIndex(Math.max(0, previewIndex - 1));
+      if (e.key === "ArrowRight") setPreviewIndex(Math.min(photos.length - 1, previewIndex + 1));
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [photos.length, previewIndex, setPreviewIndex]);
+
+  if (!currentProject) {
+    return <div style={{ color: colors.textMuted, textAlign: "center", padding: 40 }}>请先打开项目</div>;
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", background: colors.bgPage, overflow: "hidden" }}>
+      {/* 工具栏 */}
+      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 16px", background: colors.bgContent, borderBottom: `1px solid ${colors.border}`, flexShrink: 0 }}>
+        {stats && <StatsBar stats={stats} compact />}
+        <div style={{ flex: 1 }} />
+        <span style={{ color: colors.textSecondary, fontSize: 12 }}>
+          {photos.length > 0 ? `${previewIndex + 1} / ${photos.length}` : "无照片"}
+        </span>
+      </div>
+
+      {/* 大图预览区 */}
+      <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", background: colors.bgPage, overflow: "hidden", minHeight: 0 }}>
+        <Spin spinning={loading}>
+          {photos.length === 0 && !loading ? (
+            <Empty description={<span style={{ color: colors.textMuted }}>当前项目没有照片</span>} />
+          ) : photos[previewIndex] ? (
+            <img
+              src={photos[previewIndex].thumbnail_data || undefined}
+              alt={photos[previewIndex].filename}
+              style={{ maxWidth: "100%", maxHeight: "60vh", objectFit: "contain" }}
+            />
+          ) : null}
+        </Spin>
+      </div>
+
+      {/* 简易胶片条 */}
+      <div style={{ height: 100, display: "flex", overflowX: "auto", gap: 4, padding: "8px 12px", background: colors.bgContent, borderTop: `1px solid ${colors.border}`, flexShrink: 0 }}>
+        {photos.map((photo, i) => (
+          <div
+            key={photo.id}
+            onClick={() => setPreviewIndex(i)}
+            style={{
+              width: 80, height: 80, flexShrink: 0, borderRadius: 4, overflow: "hidden",
+              cursor: "pointer", border: i === previewIndex ? `2px solid ${colors.primary}` : "2px solid transparent",
+            }}
+          >
+            {photo.thumbnail_data ? (
+              <img src={photo.thumbnail_data} alt={photo.filename} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            ) : (
+              <div style={{ width: "100%", height: "100%", background: colors.bgThumbnail }} />
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default GalleryPage;

@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PhotoLens 测试设计文档</title>
+<style>
+  :root { --pink: #ff6b9d; --bg: #0f0f23; --card: #1e1e36; --border: #2a2a4a; --text: #e0e0e0; --dim: #888; --green: #52c41a; --orange: #faad14; --red: #ff4d4f; --blue: #1890ff; --purple: #722ed1; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, 'Segoe UI', sans-serif; padding: 40px; line-height: 1.6; }
+  h1 { color: var(--pink); font-size: 28px; margin-bottom: 8px; }
+  h2 { color: var(--pink); font-size: 20px; margin: 32px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  h3 { color: var(--text); font-size: 16px; margin: 20px 0 12px; }
+  .subtitle { color: var(--dim); font-size: 14px; margin-bottom: 32px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .card-title { color: var(--pink); font-weight: 600; margin-bottom: 12px; font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+  th { background: rgba(255,107,157,0.1); color: var(--pink); text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-weight: 600; }
+  td { padding: 8px 12px; border-bottom: 1px solid rgba(42,42,74,0.5); vertical-align: top; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-right: 4px; }
+  .tag-pass { background: rgba(82,196,26,0.15); color: var(--green); }
+  .tag-fail { background: rgba(255,77,79,0.15); color: var(--red); }
+  .tag-skip { background: rgba(250,173,20,0.15); color: var(--orange); }
+  .tag-unit { background: rgba(24,144,255,0.15); color: var(--blue); }
+  .tag-integration { background: rgba(114,46,209,0.15); color: var(--purple); }
+  .tag-e2e { background: rgba(255,107,157,0.15); color: var(--pink); }
+  .tag-cli { background: rgba(250,173,20,0.15); color: var(--orange); }
+  .tag-api { background: rgba(82,196,26,0.15); color: var(--green); }
+  .tag-p0 { background: rgba(255,77,79,0.2); color: var(--red); border: 1px solid rgba(255,77,79,0.3); }
+  .tag-p1 { background: rgba(250,173,20,0.2); color: var(--orange); border: 1px solid rgba(250,173,20,0.3); }
+  .tag-p2 { background: rgba(24,144,255,0.15); color: var(--blue); }
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 16px 0; }
+  .stat-box { background: rgba(255,107,157,0.06); border: 1px solid rgba(255,107,157,0.15); border-radius: 10px; padding: 16px; text-align: center; }
+  .stat-num { font-size: 28px; font-weight: 700; color: var(--pink); }
+  .stat-label { font-size: 12px; color: var(--dim); margin-top: 4px; }
+  .toc { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 24px; }
+  .toc a { color: var(--pink); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  .toc ul { list-style: none; padding-left: 16px; }
+  .toc li { margin: 4px 0; font-size: 14px; }
+  .toc > ul > li { margin: 6px 0; }
+  .flow { background: rgba(255,107,157,0.04); border: 1px dashed rgba(255,107,157,0.2); border-radius: 8px; padding: 16px; margin: 12px 0; font-family: monospace; font-size: 13px; white-space: pre-wrap; line-height: 1.8; }
+  .env-table td:first-child { font-weight: 600; color: var(--pink); width: 140px; }
+  code { background: rgba(255,107,157,0.1); padding: 2px 6px; border-radius: 4px; font-size: 12px; color: var(--pink); }
+  .section-intro { color: var(--dim); font-size: 14px; margin-bottom: 16px; }
+  .footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--dim); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+
+<h1>PhotoLens 测试设计文档</h1>
+<p class="subtitle">版本: v0.1.0 | 更新日期: 2026-04-26 | 测试范围: Phase 1 全功能</p>
+
+<!-- 统计概览 -->
+<div class="stat-grid">
+  <div class="stat-box"><div class="stat-num">12</div><div class="stat-label">已有单元测试</div></div>
+  <div class="stat-box"><div class="stat-num">68</div><div class="stat-label">设计测试用例</div></div>
+  <div class="stat-box"><div class="stat-num">17</div><div class="stat-label">Tauri 命令</div></div>
+  <div class="stat-box"><div class="stat-num">4</div><div class="stat-label">测试层级</div></div>
+</div>
+
+<!-- 目录 -->
+<div class="toc">
+  <strong style="color:var(--pink)">目录</strong>
+  <ul>
+    <li><a href="#s1">1. 测试策略</a></li>
+    <li><a href="#s2">2. 测试环境</a></li>
+    <li><a href="#s3">3. 单元测试（Rust）</a></li>
+    <li><a href="#s4">4. 集成测试（数据库 + 核心模块）</a></li>
+    <li><a href="#s5">5. CLI / API 测试</a></li>
+    <li><a href="#s6">6. 端到端测试（GUI 流程）</a></li>
+    <li><a href="#s7">7. 测试用例清单</a></li>
+    <li><a href="#s8">8. 风险与暂缓项</a></li>
+    <li><a href="#s9">9. 执行方式</a></li>
+  </ul>
+</div>
+
+<!-- 1. 测试策略 -->
+<h2 id="s1">1. 测试策略</h2>
+<div class="card">
+  <p class="section-intro">采用四层测试金字塔，从底向上覆盖率递减、验证粒度递增。</p>
+  <table>
+    <tr><th>层级</th><th>类型</th><th>范围</th><th>工具</th><th>用例数</th></tr>
+    <tr><td>L1</td><td><span class="tag tag-unit">单元测试</span></td><td>纯函数、数据转换、格式检测</td><td>#[test] + cargo test</td><td>24</td></tr>
+    <tr><td>L2</td><td><span class="tag tag-integration">集成测试</span></td><td>DB CRUD、文件操作、扫描+入库</td><td>rusqlite 内存库 + 临时目录</td><td>22</td></tr>
+    <tr><td>L3</td><td><span class="tag tag-cli">CLI/API</span></td><td>命令行接口、HTTP API 端点</td><td>cargo run + curl + 脚本断言</td><td>14</td></tr>
+    <tr><td>L4</td><td><span class="tag tag-e2e">端到端</span></td><td>GUI 操作流程（项目切换、删除等）</td><td>手动 + 截图验证</td><td>8</td></tr>
+  </table>
+</div>
+
+<!-- 2. 测试环境 -->
+<h2 id="s2">2. 测试环境</h2>
+<div class="card">
+  <table class="env-table">
+    <tr><td>操作系统</td><td>Windows 11 (主) / macOS / Linux (CI)</td></tr>
+    <tr><td>Rust 版本</td><td>1.77.2+ (MSVC toolchain)</td></tr>
+    <tr><td>Node.js</td><td>18+</td></tr>
+    <tr><td>测试数据库</td><td>SQLite 内存库 (:memory:)，每次测试独立创建</td></tr>
+    <tr><td>测试数据</td><td><code>tests/fixtures/</code> 目录下的样片（ARW/CR3/RAF/JPG 各 2 张）</td></tr>
+    <tr><td>临时目录</td><td><code>std::env::temp_dir()/photolens_test_*/</code> 自动创建和清理</td></tr>
+  </table>
+</div>
+
+<!-- 3. 单元测试 -->
+<h2 id="s3">3. 单元测试（Rust L1）</h2>
+<p class="section-intro">验证纯函数逻辑，不依赖外部资源。已有 12 个，需补充 12 个。</p>
+
+<div class="card">
+  <div class="card-title">camera_detector.rs — 已有 7 个，补充 2 个</div>
+  <table>
+    <tr><th>用例 ID</th><th>函数</th><th>测试场景</th><th>预期结果</th><th>状态</th></tr>
+    <tr><td>UT-CD-01</td><td>detect_from_path</td><td>Sony .ARW 文件</td><td>brand=Sony, type=Raw</td><td><span class="tag tag-pass">已有</span></td></tr>
+    <tr><td>UT-CD-02</td><td>detect_from_path</td><td>Canon .CR3 文件</td><td>brand=Canon, type=Raw</td><td><span class="tag tag-pass">已有</span></td></tr>
+    <tr><td>UT-CD-03</td><td>detect_from_path</td><td>Fuji .RAF 文件</td><td>brand=Fuji, type=Raw</td><td><span class="tag tag-pass">已有</span></td></tr>
+    <tr><td>UT-CD-04</td><td>detect_from_path</td><td>.JPG 文件</td><td>type=Jpg</td><td><span class="tag tag-pass">已有</span></td></tr>
+    <tr><td>UT-CD-05</td><td>detect_from_path</td><td>.TXT 文件</td><td>type=Other</td><td><span class="tag tag-pass">已有</span></td></tr>
+    <tr><td>UT-CD-06</td><td>is_supported_photo</td><td>支持/不支持的格式</td><td>true / false</td><td><span class="tag tag-pass">已有</span></td></tr>
+    <tr><td>UT-CD-07</td><td>detect_from_path</td><td>大小写混合扩展名 .Arw</td><td>正确识别</td><td><span class="tag tag-pass">已有</span></td></tr>
+    <tr><td>UT-CD-08</td><td>get_paired_extension</td><td>输入 "arw" → 输出 "jpg"</td><td>Some("jpg")</td><td><span class="tag tag-skip">待补充</span></td></tr>
+    <tr><td>UT-CD-09</td><td>raw_extensions</td><td>返回列表包含所有已知 RAW 格式</td><td>包含 arw, cr3, raf, nef 等</td><td><span class="tag tag-skip">待补充</span></td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">file_manager.rs — 已有 2 个，补充 3 个</div>
+  <table>
+    <tr><th>用例 ID</th><th>函数</th><th>测试场景</th><th>预期结果</th><th>状态</th></tr>
+    <tr><td>UT-FM-01</td><td>file_stem</td><td>"DSC00001.ARW" → "DSC00001"</td><td>正确提取</td><td><span class="tag tag-pass">已有</span></td></tr>
+    <tr><td>UT-FM-02</td><td>extension_lowercase</td><td>"photo.JPG" → "jpg"</td><td>小写提取</td><td><span class="tag tag-pass">已有</span></td></tr>
+    <tr><td>UT-FM-03</td><td>compute_file_hash</td><td>同一文件两次哈希一致</td><td>BLAKE3 一致</td><td><span class="tag tag-skip">待补充</span></td></tr>
+    <tr><td>UT-FM-04</td><td>compute_file_hash</td><td>不同文件哈希不同</td><td>不相等</td><td><span class="tag tag-skip">待补充</span></td></tr>
+    <tr><td>UT-FM-05</td><td>get_thumbnail_path</td><td>输入哈希 → 返回合法路径</td><td>路径包含 hash 和 .jpg</td><td><span class="tag tag-skip">待补充</span></td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">raw_processor.rs — 已有 2 个，补充 2 个</div>
+  <table>
+    <tr><th>用例 ID</th><th>函数</th><th>测试场景</th><th>预期结果</th><th>状态</th></tr>
+    <tr><td>UT-RP-01</td><td>resize_to_fit</td><td>大图缩小到 max_size 内</td><td>宽高 &le; max_size</td><td><span class="tag tag-pass">已有</span></td></tr>
+    <tr><td>UT-RP-02</td><td>resize_to_fit</td><td>小图不缩放</td><td>尺寸不变</td><td><span class="tag tag-pass">已有</span></td></tr>
+    <tr><td>UT-RP-03</td><td>read_metadata</td><td>读取 JPG 的 EXIF</td><td>返回有效 metadata</td><td><span class="tag tag-skip">待补充</span></td></tr>
+    <tr><td>UT-RP-04</td><td>generate_thumbnail</td><td>为 JPG 生成缩略图</td><td>目标文件存在且 &le; max_size</td><td><span class="tag tag-skip">待补充</span></td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">source_scanner.rs — 已有 1 个，补充 2 个</div>
+  <table>
+    <tr><th>用例 ID</th><th>函数</th><th>测试场景</th><th>预期结果</th><th>状态</th></tr>
+    <tr><td>UT-SS-01</td><td>group_files_by_prefix</td><td>RAW+JPG 同名分组</td><td>正确配对</td><td><span class="tag tag-pass">已有</span></td></tr>
+    <tr><td>UT-SS-02</td><td>scan_directory</td><td>空目录扫描</td><td>total_files=0</td><td><span class="tag tag-skip">待补充</span></td></tr>
+    <tr><td>UT-SS-03</td><td>scan_directory</td><td>含混合文件的目录</td><td>只返回照片文件</td><td><span class="tag tag-skip">待补充</span></td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">utils.rs — 补充 1 个</div>
+  <table>
+    <tr><th>用例 ID</th><th>函数</th><th>测试场景</th><th>预期结果</th><th>状态</th></tr>
+    <tr><td>UT-UT-01</td><td>format_file_size</td><td>1048576 → "1.00 MB"</td><td>正确格式化</td><td><span class="tag tag-skip">待补充</span></td></tr>
+  </table>
+</div>
+
+<!-- 4. 集成测试 -->
+<h2 id="s4">4. 集成测试（L2）</h2>
+<p class="section-intro">验证数据库操作 + 核心模块协作，使用内存数据库和临时目录。</p>
+
+<div class="card">
+  <div class="card-title">photo_repo 数据库操作 — 8 个用例</div>
+  <table>
+    <tr><th>用例 ID</th><th>函数</th><th>测试场景</th><th>预期结果</th><th>优先级</th></tr>
+    <tr><td>IT-DB-01</td><td>insert_photo + get_photo_by_id</td><td>插入后按 ID 查询</td><td>所有字段一致</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-DB-02</td><td>exists_by_hash</td><td>插入后查存在 / 未插入查不存在</td><td>true / false</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-DB-03</td><td>insert_photos_batch</td><td>批量插入 100 张</td><td>返回 100 个 ID</td><td><span class="tag tag-p1">P1</span></td></tr>
+    <tr><td>IT-DB-04</td><td>update_paired_id</td><td>设置 RAW-JPG 配对</td><td>paired_id 正确</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-DB-05</td><td>get_gallery</td><td>分页查询 + file_type 过滤</td><td>正确分页和过滤</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-DB-06</td><td>soft_delete_with_paired</td><td>删除带配对的照片</td><td>两张都标记删除</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-DB-07</td><td>get_stats_filtered</td><td>按项目统计</td><td>只统计指定项目</td><td><span class="tag tag-p1">P1</span></td></tr>
+    <tr><td>IT-DB-08</td><td>get_gallery 空项目</td><td>查询无照片的项目</td><td>total=0, photos=[]</td><td><span class="tag tag-p0">P0</span></td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">settings_repo 设置操作 — 4 个用例</div>
+  <table>
+    <tr><th>用例 ID</th><th>函数</th><th>测试场景</th><th>预期结果</th><th>优先级</th></tr>
+    <tr><td>IT-ST-01</td><td>update_setting + get_setting</td><td>写入后读取</td><td>值一致</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-ST-02</td><td>get_setting 不存在的 key</td><td>查询不存在的配置</td><td>None</td><td><span class="tag tag-p1">P1</span></td></tr>
+    <tr><td>IT-ST-03</td><td>update_setting 覆盖</td><td>同一 key 写两次</td><td>返回最新值</td><td><span class="tag tag-p1">P1</span></td></tr>
+    <tr><td>IT-ST-04</td><td>get_all_settings</td><td>多条配置全部获取</td><td>包含所有已写入的 key</td><td><span class="tag tag-p1">P1</span></td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">文件操作集成 — 6 个用例</div>
+  <table>
+    <tr><th>用例 ID</th><th>场景</th><th>步骤</th><th>预期结果</th><th>优先级</th></tr>
+    <tr><td>IT-FO-01</td><td>扫描+入库完整流程</td><td>创建临时目录 → 放入 JPG → scan_directory → insert_photo</td><td>数据库有记录</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-FO-02</td><td>哈希去重</td><td>同一文件导入两次</td><td>第二次 exists_by_hash=true</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-FO-03</td><td>缩略图生成</td><td>导入时自动生成缩略图</td><td>thumbnail_path 文件存在</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-FO-04</td><td>RAW-JPG 自动配对</td><td>导入 DSC00001.ARW + DSC00001.JPG</td><td>paired_id 互指</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-FO-05</td><td>备份完整性验证</td><td>backup_file → verify_backup</td><td>哈希一致</td><td><span class="tag tag-p1">P1</span></td></tr>
+    <tr><td>IT-FO-06</td><td>安全删除</td><td>safe_delete → 文件移入回收站</td><td>原路径不存在</td><td><span class="tag tag-p1">P1</span></td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">项目管理集成 — 4 个用例</div>
+  <table>
+    <tr><th>用例 ID</th><th>场景</th><th>步骤</th><th>预期结果</th><th>优先级</th></tr>
+    <tr><td>IT-PJ-01</td><td>创建项目</td><td>open_project → list_projects</td><td>列表包含新项目</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-PJ-02</td><td>重复打开同一文件夹</td><td>open_project 同路径两次</td><td>返回相同 project_id</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-PJ-03</td><td>删除项目不删源文件</td><td>delete_project → 检查源文件</td><td>DB 记录删除，源文件存在</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>IT-PJ-04</td><td>删除后重新导入</td><td>delete_project → open_project → scan</td><td>重新扫描成功</td><td><span class="tag tag-p1">P1</span></td></tr>
+  </table>
+</div>
+
+<!-- 5. CLI/API 测试 -->
+<h2 id="s5">5. CLI / API 测试（L3）</h2>
+<p class="section-intro">验证命令行和 HTTP API 接口，通过脚本自动化。</p>
+
+<div class="card">
+  <div class="card-title">CLI 命令测试 — 8 个用例</div>
+  <table>
+    <tr><th>用例 ID</th><th>命令</th><th>测试场景</th><th>断言</th><th>优先级</th></tr>
+    <tr><td>CL-01</td><td><code>photolens scan &lt;path&gt;</code></td><td>扫描含照片的目录</td><td>JSON 输出 total_files > 0</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>CL-02</td><td><code>photolens open &lt;path&gt;</code></td><td>打开文件夹为项目</td><td>JSON 输出含 id, name</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>CL-03</td><td><code>photolens list</code></td><td>列出项目</td><td>JSON 输出 projects 数组</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>CL-04</td><td><code>photolens gallery</code></td><td>获取图库</td><td>JSON 输出含 photos, total</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>CL-05</td><td><code>photolens stats</code></td><td>获取统计</td><td>JSON 输出含 total, raw_count</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>CL-06</td><td><code>photolens detail &lt;id&gt;</code></td><td>获取照片详情</td><td>JSON 输出含 filename, filepath</td><td><span class="tag tag-p1">P1</span></td></tr>
+    <tr><td>CL-07</td><td><code>photolens delete &lt;id&gt;</code></td><td>删除照片</td><td>JSON 输出 deleted_ids</td><td><span class="tag tag-p1">P1</span></td></tr>
+    <tr><td>CL-08</td><td><code>photolens help</code></td><td>查看帮助</td><td>输出包含所有子命令</td><td><span class="tag tag-p2">P2</span></td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <div class="card-title">HTTP API 测试 — 6 个用例</div>
+  <table>
+    <tr><th>用例 ID</th><th>端点</th><th>测试场景</th><th>断言</th><th>优先级</th></tr>
+    <tr><td>AP-01</td><td><code>GET /api/projects</code></td><td>获取项目列表</td><td>200 + JSON 数组</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>AP-02</td><td><code>GET /api/gallery?project_id=1</code></td><td>按项目获取图库</td><td>200 + photos 数组</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>AP-03</td><td><code>GET /api/gallery?file_type=raw</code></td><td>按类型过滤</td><td>所有照片 file_type=raw</td><td><span class="tag tag-p1">P1</span></td></tr>
+    <tr><td>AP-04</td><td><code>GET /api/stats</code></td><td>获取统计</td><td>200 + total 字段</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>AP-05</td><td><code>GET /api/photo/1</code></td><td>获取照片详情</td><td>200 + 24 字段</td><td><span class="tag tag-p1">P1</span></td></tr>
+    <tr><td>AP-06</td><td><code>GET /api/photo/99999</code></td><td>不存在的照片</td><td>200 + error 字段</td><td><span class="tag tag-p1">P1</span></td></tr>
+  </table>
+</div>
+
+<!-- 6. 端到端测试 -->
+<h2 id="s6">6. 端到端测试（L4 手动）</h2>
+<p class="section-intro">GUI 操作流程验证，需人工执行并截图确认。</p>
+
+<div class="card">
+  <div class="card-title">核心用户流程 — 8 个用例</div>
+  <table>
+    <tr><th>用例 ID</th><th>流程</th><th>步骤</th><th>预期结果</th><th>优先级</th></tr>
+    <tr><td>E2E-01</td><td>首次启动</td><td>双击 exe → 看到项目选择页</td><td>显示 PhotoLens 标题 + 打开文件夹按钮</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>E2E-02</td><td>打开项目</td><td>点击打开文件夹 → 选择目录 → 命名 → 确认</td><td>进入图库，显示缩略图网格</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>E2E-03</td><td>项目切换</td><td>关闭项目 → 打开另一个项目</td><td>图库只显示新项目照片</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>E2E-04</td><td>删除项目</td><td>最近项目列表 → 点击删除 → 确认</td><td>项目消失，源文件仍在</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>E2E-05</td><td>双击打开照片</td><td>双击缩略图</td><td>系统默认查看器打开图片</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>E2E-06</td><td>用指定软件打开</td><td>点击导出图标 → 选择 Photoshop</td><td>Photoshop 打开图片</td><td><span class="tag tag-p1">P1</span></td></tr>
+    <tr><td>E2E-07</td><td>删除照片</td><td>点击删除图标 → 确认</td><td>照片从网格消失，统计更新</td><td><span class="tag tag-p0">P0</span></td></tr>
+    <tr><td>E2E-08</td><td>单实例验证</td><td>启动后再次双击 exe</td><td>不新开窗口，已有窗口置顶</td><td><span class="tag tag-p1">P1</span></td></tr>
+  </table>
+</div>
+
+<!-- 7. 测试用例清单汇总 -->
+<h2 id="s7">7. 测试用例清单汇总</h2>
+<div class="card">
+  <table>
+    <tr><th>模块</th><th><span class="tag tag-unit">单元</span></th><th><span class="tag tag-integration">集成</span></th><th><span class="tag tag-cli">CLI</span></th><th><span class="tag tag-api">API</span></th><th><span class="tag tag-e2e">E2E</span></th><th>合计</th></tr>
+    <tr><td>camera_detector</td><td>9</td><td>-</td><td>-</td><td>-</td><td>-</td><td>9</td></tr>
+    <tr><td>file_manager</td><td>5</td><td>3</td><td>-</td><td>-</td><td>-</td><td>8</td></tr>
+    <tr><td>raw_processor</td><td>4</td><td>2</td><td>-</td><td>-</td><td>-</td><td>6</td></tr>
+    <tr><td>source_scanner</td><td>3</td><td>2</td><td>1</td><td>-</td><td>-</td><td>6</td></tr>
+    <tr><td>photo_repo</td><td>-</td><td>8</td><td>-</td><td>-</td><td>-</td><td>8</td></tr>
+    <tr><td>settings_repo</td><td>-</td><td>4</td><td>-</td><td>-</td><td>-</td><td>4</td></tr>
+    <tr><td>项目管理</td><td>-</td><td>4</td><td>3</td><td>1</td><td>4</td><td>12</td></tr>
+    <tr><td>图库/照片</td><td>-</td><td>-</td><td>3</td><td>4</td><td>3</td><td>10</td></tr>
+    <tr><td>CLI 通用</td><td>-</td><td>-</td><td>1</td><td>1</td><td>1</td><td>3</td></tr>
+    <tr><td>utils</td><td>1</td><td>-</td><td>-</td><td>-</td><td>-</td><td>1</td></tr>
+    <tr style="font-weight:700;color:var(--pink)"><td>合计</td><td>22</td><td>23</td><td>8</td><td>6</td><td>8</td><td>68</td></tr>
+  </table>
+</div>
+
+<!-- 8. 风险与暂缓项 -->
+<h2 id="s8">8. 风险与暂缓项</h2>
+<div class="card">
+  <table>
+    <tr><th>项目</th><th>状态</th><th>说明</th></tr>
+    <tr><td>前端单元测试</td><td><span class="tag tag-skip">暂缓</span></td><td>未配置 Vitest/Jest，前端组件暂无测试框架</td></tr>
+    <tr><td>人脸识别模块</td><td><span class="tag tag-skip">Phase 3</span></td><td>face/ 目录为 stub，待 Python sidecar 集成后测试</td></tr>
+    <tr><td>账号系统</td><td><span class="tag tag-skip">Phase 6</span></td><td>auth/ 目录为 stub</td></tr>
+    <tr><td>NAS/WebDAV</td><td><span class="tag tag-skip">Phase 4</span></td><td>nas_client.rs 未实现</td></tr>
+    <tr><td>性能测试</td><td><span class="tag tag-skip">暂缓</span></td><td>大目录扫描（10000+ 文件）性能未验证</td></tr>
+    <tr><td>跨平台测试</td><td><span class="tag tag-skip">Phase 5</span></td><td>macOS/Linux 构建未测试</td></tr>
+    <tr><td>数据库加密</td><td><span class="tag tag-skip">暂缓</span></td><td>SQLCipher 未启用，当前使用 bundled SQLite</td></tr>
+  </table>
+</div>
+
+<!-- 9. 执行方式 -->
+<h2 id="s9">9. 执行方式</h2>
+<div class="card">
+  <div class="card-title">快速执行</div>
+  <div class="flow"># 运行所有 Rust 单元测试 + 集成测试
+cd h:\code\photoManager\src-tauri
+cargo test
+
+# 运行指定模块测试
+cargo test camera_detector
+cargo test photo_repo
+cargo test file_manager
+
+# 运行 CLI 测试脚本
+cd h:\code\photoManager
+bash tests/run_tests.sh
+
+# 启动 HTTP API 并测试
+cargo run -- serve --port 8377 &
+curl http://localhost:8377/api/projects
+curl http://localhost:8377/api/stats</div>
+</div>
+
+<div class="card">
+  <div class="card-title">自动化测试脚本</div>
+  <p style="font-size:14px;color:var(--dim)">
+    项目根目录下的 <code>tests/run_tests.sh</code> 会自动执行所有层级测试并生成 HTML 报告到 <code>tests/report.html</code>。
+  </p>
+  <div class="flow"># 一键运行全部测试 + 生成报告
+bash tests/run_tests.sh
+
+# 报告位置
+tests/report_YYYYMMDD_HHMMSS.html</div>
+</div>
+
+<div class="footer">
+  PhotoLens Test Design Document v0.1.0 | Generated 2026-04-26
+</div>
+
+</body>
+</html>

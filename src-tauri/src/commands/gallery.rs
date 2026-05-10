@@ -1,0 +1,199 @@
+// 图库相关 Tauri 命令
+//
+// 提供以下功能：
+// 1. get_gallery - 分页获取图库照片列表
+// 2. get_photo_detail - 获取单张照片详情
+// 3. get_stats - 获取图库统计信息
+// 4. delete_photo - 删除照片（含配对删除）
+
+use tauri::State;
+use crate::AppState;
+use crate::db::photo_repo;
+use crate::core::file_manager;
+use crate::constants;
+
+/// 分页获取图库照片（含缩略图 base64 数据）
+///
+/// 前端调用：invoke('get_gallery', { projectId, fileType, page, size })
+#[tauri::command]
+pub fn get_gallery(
+    state: State<'_, AppState>,
+    project_id: Option<i64>,
+    file_type: Option<String>,
+    min_rating: Option<i32>,
+    page: Option<u32>,
+    size: Option<u32>,
+) -> Result<serde_json::Value, String> {
+    let db = state.db.lock().map_err(|e| format!("数据库锁获取失败: {}", e))?;
+
+    let query = photo_repo::GalleryQuery {
+        project_id,
+        file_type,
+        min_rating,
+        page: page.unwrap_or(1),
+        size: size.unwrap_or(constants::DEFAULT_PAGE_SIZE),
+    };
+
+    log::info!("查询图库: page={}, size={}", query.page, query.size);
+
+    let result = photo_repo::get_gallery(&db, &query)
+        .map_err(|e| format!("查询图库失败: {}", e))?;
+
+    // 为每张照片添加缩略图 base64 数据
+    let photos_with_thumbs: Vec<serde_json::Value> = result.photos.iter().map(|photo| {
+        let mut json = serde_json::to_value(photo).unwrap_or_default();
+
+        // 尝试读取缩略图并转为 base64
+        if let Some(ref thumb_path) = photo.thumbnail_path {
+            if let Ok(data) = std::fs::read(thumb_path) {
+                use base64::Engine;
+                let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+                json["thumbnail_data"] = serde_json::Value::String(format!("data:image/jpeg;base64,{}", b64));
+            }
+        }
+
+        json
+    }).collect();
+
+    log::info!("图库查询结果: 返回 {} 张照片，总计 {} 张", result.photos.len(), result.total);
+
+    Ok(serde_json::json!({
+        "photos": photos_with_thumbs,
+        "total": result.total,
+        "page": result.page,
+        "size": result.size,
+    }))
+}
+
+/// 获取单张照片详情
+///
+/// 包含完整 EXIF 信息、配对信息、项目信息
+#[tauri::command]
+pub fn get_photo_detail(
+    state: State<'_, AppState>,
+    id: i64,
+) -> Result<photo_repo::Photo, String> {
+    let db = state.db.lock().map_err(|e| format!("数据库锁获取失败: {}", e))?;
+
+    photo_repo::get_photo_by_id(&db, id)
+        .map_err(|e| format!("查询照片失败: {}", e))?
+        .ok_or_else(|| format!("照片不存在: {}", id))
+}
+
+/// 获取图库统计信息
+#[tauri::command]
+pub fn get_stats(
+    state: State<'_, AppState>,
+    project_id: Option<i64>,
+) -> Result<photo_repo::GalleryStats, String> {
+    let db = state.db.lock().map_err(|e| format!("数据库锁获取失败: {}", e))?;
+
+    let stats = photo_repo::get_stats_filtered(&db, project_id)
+        .map_err(|e| format!("获取统计失败: {}", e))?;
+
+    log::info!("图库统计: 项目={:?}, 总计={}, RAW={}, JPG={}, 已修图={}, 已配对={}",
+        project_id, stats.total, stats.raw_count, stats.jpg_count, stats.edited_count, stats.paired_count);
+
+    Ok(stats)
+}
+
+/// 删除照片
+///
+/// # 参数
+/// - id: 照片 ID
+/// - delete_paired: 是否同时删除配对的 RAW/JPG
+/// - permanent: 是否永久删除（false 则送回收站）
+#[tauri::command]
+pub fn delete_photo(
+    state: State<'_, AppState>,
+    id: i64,
+    delete_paired: Option<bool>,
+    permanent: Option<bool>,
+) -> Result<Vec<i64>, String> {
+    let db = state.db.lock().map_err(|e| format!("数据库锁获取失败: {}", e))?;
+
+    let delete_paired = delete_paired.unwrap_or(false);
+    let permanent = permanent.unwrap_or(false);
+
+    // 获取要删除的照片
+    let photo = photo_repo::get_photo_by_id(&db, id)
+        .map_err(|e| format!("查询照片失败: {}", e))?
+        .ok_or_else(|| format!("照片不存在: {}", id))?;
+
+    // 软删除数据库记录
+    let deleted_ids = photo_repo::soft_delete_with_paired(&db, id, delete_paired)
+        .map_err(|e| format!("删除失败: {}", e))?;
+
+    // 如果永久删除，删除实际文件
+    if permanent {
+        let path = std::path::PathBuf::from(&photo.filepath);
+        let _ = file_manager::safe_delete(&path);
+
+        // 删除配对文件
+        if delete_paired {
+            if let Some(paired_id) = photo.paired_id {
+                if let Ok(Some(paired_photo)) = photo_repo::get_photo_by_id(&db, paired_id) {
+                    let paired_path = std::path::PathBuf::from(&paired_photo.filepath);
+                    let _ = file_manager::safe_delete(&paired_path);
+                }
+            }
+        }
+
+        // 删除缩略图
+        if let Some(ref tp) = photo.thumbnail_path {
+            let _ = std::fs::remove_file(tp);
+        }
+    }
+
+    Ok(deleted_ids)
+}
+
+/// 获取原图 base64 数据（用于大图预览）
+#[tauri::command]
+pub fn get_image_data(
+    filepath: String,
+) -> Result<String, String> {
+    let path = std::path::Path::new(&filepath);
+    if !path.exists() {
+        return Err(format!("文件不存在: {}", filepath));
+    }
+
+    let data = std::fs::read(path)
+        .map_err(|e| format!("读取文件失败: {}", e))?;
+
+    use base64::Engine;
+    let mime = if filepath.to_lowercase().ends_with(".jpg") || filepath.to_lowercase().ends_with(".jpeg") {
+        "image/jpeg"
+    } else if filepath.to_lowercase().ends_with(".png") {
+        "image/png"
+    } else {
+        "image/jpeg" // RAW/其他格式当作 JPEG
+    };
+
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+    Ok(format!("data:{};base64,{}", mime, b64))
+}
+
+/// 更新照片评分
+#[tauri::command]
+pub fn update_rating(
+    state: State<'_, AppState>,
+    id: i64,
+    rating: i32,
+) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| format!("数据库锁获取失败: {}", e))?;
+    photo_repo::update_rating(&db, id, rating)
+        .map_err(|e| format!("更新评分失败: {}", e))
+}
+
+/// 批量更新照片评分
+#[tauri::command]
+pub fn update_rating_batch(
+    state: State<'_, AppState>,
+    ids: Vec<i64>,
+    rating: i32,
+) -> Result<(), String> {
+    let db = state.db.lock().map_err(|e| format!("数据库锁获取失败: {}", e))?;
+    photo_repo::update_rating_batch(&db, &ids, rating)
+        .map_err(|e| format!("批量更新评分失败: {}", e))
+}

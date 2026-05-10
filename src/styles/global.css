@@ -1,0 +1,56 @@
+/* PhotoLens 全局样式 */
+
+/* 重置默认样式 */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 二次元主题色彩变量 */
+:root {
+  --anime-primary: #ff6b9d;
+  --anime-secondary: #c084fc;
+  --anime-bg: #1a1a2e;
+  --anime-surface: #16213e;
+  --anime-text: #e2e8f0;
+}
+
+/* 滚动条美化 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a1a1a1;
+}
+
+/* Ant Design 样式覆盖 */
+.ant-layout-sider {
+  background: #001529 !important;
+}
+
+.ant-card-cover img {
+  transition: transform 0.3s ease;
+}
+
+.ant-card-cover img:hover {
+  transform: scale(1.05);
+}

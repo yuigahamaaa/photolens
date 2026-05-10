@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>PhotoLens 测试报告</title>
+<style>
+  :root { --pink: #ff6b9d; --bg: #0f0f23; --card: #1e1e36; --border: #2a2a4a; --text: #e0e0e0; --dim: #888; --green: #52c41a; --orange: #faad14; --red: #ff4d4f; --blue: #1890ff; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, 'Segoe UI', sans-serif; padding: 40px; }
+  h1 { color: var(--pink); font-size: 24px; margin-bottom: 8px; }
+  .subtitle { color: var(--dim); font-size: 13px; margin-bottom: 24px; }
+  .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .summary-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; text-align: center; }
+  .summary-num { font-size: 28px; font-weight: 700; }
+  .summary-label { font-size: 12px; color: var(--dim); margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 10px; overflow: hidden; }
+  th { background: rgba(255,107,157,0.1); color: var(--pink); text-align: left; padding: 10px 14px; font-size: 13px; }
+  td { padding: 8px 14px; border-top: 1px solid var(--border); font-size: 13px; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+  .tag-pass { background: rgba(82,196,26,0.15); color: var(--green); }
+  .tag-fail { background: rgba(255,77,79,0.15); color: var(--red); }
+  .tag-skip { background: rgba(250,173,20,0.15); color: var(--orange); }
+  .bar { height: 8px; border-radius: 4px; background: var(--border); margin-top: 8px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; }
+  .footer { margin-top: 24px; color: var(--dim); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<h1>PhotoLens 测试报告</h1>
+<p class="subtitle">生成时间: 2026-04-29 23:37:57 | 版本: v0.1.0</p>
+<div class="summary">
+  <div class="summary-box">
+    <div class="summary-num" style="color:#52c41a">PASS</div>
+    <div class="summary-label">总体状态</div>
+  </div>
+  <div class="summary-box">
+    <div class="summary-num" style="color:var(--text)">13</div>
+    <div class="summary-label">总用例数</div>
+  </div>
+  <div class="summary-box">
+    <div class="summary-num" style="color:var(--green)">12</div>
+    <div class="summary-label">通过</div>
+  </div>
+  <div class="summary-box">
+    <div class="summary-num" style="color:var(--red)">0</div>
+    <div class="summary-label">失败</div>
+  </div>
+  <div class="summary-box">
+    <div class="summary-num" style="color:var(--orange)">1</div>
+    <div class="summary-label">跳过</div>
+  </div>
+  <div class="summary-box">
+    <div class="summary-num" style="color:var(--pink)">92%</div>
+    <div class="summary-label">通过率</div>
+    <div class="bar"><div class="bar-fill" style="width:92%;background:var(--pink)"></div></div>
+  </div>
+</div>
+<table>
+  <tr>
+    <th>用例 ID</th>
+    <th>测试名称</th>
+    <th>层级</th>
+    <th>状态</th>
+    <th>详情</th>
+  </tr>
+  <tr>
+    <td><code>UT-core</code></td>
+    <td>core::camera_detector::tests::test_case_insensitive</td>
+    <td>单元</td>
+    <td><span class="tag tag-pass">PASS</span></td>
+    <td style="color:var(--dim)"></td>
+  </tr>
+  <tr>
+    <td><code>UT-core</code></td>
+    <td>core::camera_detector::tests::test_detect_canon_cr3</td>
+    <td>单元</td>
+    <td><span class="tag tag-pass">PASS</span></td>
+    <td style="color:var(--dim)"></td>
+  </tr>
+  <tr>
+    <td><code>UT-core</code></td>
+    <td>core::camera_detector::tests::test_detect_jpg</td>
+    <td>单元</td>
+    <td><span class="tag tag-pass">PASS</span></td>
+    <td style="color:var(--dim)"></td>
+  </tr>
+  <tr>
+    <td><code>UT-core</code></td>
+    <td>core::camera_detector::tests::test_is_supported_photo</td>
+    <td>单元</td>
+    <td><span class="tag tag-pass">PASS</span></td>
+    <td style="color:var(--dim)"></td>
+  </tr>
+  <tr>
+    <td><code>UT-core</code></td>
+    <td>core::file_manager::tests::test_file_stem</td>
+    <td>单元</td>
+    <td><span class="tag tag-pass">PASS</span></td>
+    <td style="color:var(--dim)"></td>
+  </tr>
+  <tr>
+    <td><code>UT-core</code></td>
+    <td>core::camera_detector::tests::test_detect_fuji_raf</td>
+    <td>单元</td>
+    <td><span class="tag tag-pass">PASS</span></td>
+    <td style="color:var(--dim)"></td>
+  </tr>
+  <tr>
+    <td><code>UT-core</code></td>
+    <td>core::camera_detector::tests::test_detect_sony_arw</td>
+    <td>单元</td>
+    <td><span class="tag tag-pass">PASS</span></td>
+    <td style="color:var(--dim)"></td>
+  </tr>
+  <tr>
+    <td><code>UT-core</code></td>
+    <td>core::source_scanner::tests::test_group_files_by_prefix</td>
+    <td>单元</td>
+    <td><span class="tag tag-pass">PASS</span></td>
+    <td style="color:var(--dim)"></td>
+  </tr>
+  <tr>
+    <td><code>UT-core</code></td>
+    <td>core::file_manager::tests::test_extension_lowercase</td>
+    <td>单元</td>
+    <td><span class="tag tag-pass">PASS</span></td>
+    <td style="color:var(--dim)"></td>
+  </tr>
+  <tr>
+    <td><code>UT-core</code></td>
+    <td>core::camera_detector::tests::test_detect_unsupported</td>
+    <td>单元</td>
+    <td><span class="tag tag-pass">PASS</span></td>
+    <td style="color:var(--dim)"></td>
+  </tr>
+  <tr>
+    <td><code>UT-core</code></td>
+    <td>core::raw_processor::tests::test_resize_no_change</td>
+    <td>单元</td>
+    <td><span class="tag tag-pass">PASS</span></td>
+    <td style="color:var(--dim)"></td>
+  </tr>
+  <tr>
+    <td><code>UT-core</code></td>
+    <td>core::raw_processor::tests::test_resize_to_fit</td>
+    <td>单元</td>
+    <td><span class="tag tag-pass">PASS</span></td>
+    <td style="color:var(--dim)"></td>
+  </tr>
+  <tr>
+    <td><code>UT-src\core\camera_detector.rs - core</code></td>
+    <td>src\core\camera_detector.rs - core::camera_detector::detect_from_path (line 76)</td>
+    <td>单元</td>
+    <td><span class="tag tag-skip">SKIP</span></td>
+    <td style="color:var(--dim)">标记忽略</td>
+  </tr>
+</table>
+<div class="footer">
+  PhotoLens Automated Test Report | Generated by tests/run_tests.sh
+</div>
+</body>
+</html>
