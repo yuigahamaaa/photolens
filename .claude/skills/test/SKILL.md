@@ -5,12 +5,12 @@ SKIP: 与测试无关的问题
 
 ## 测试总览
 
-**135 个测试，全部通过。**
+**147 个测试，全部通过。**
 
 | 分类 | 文件 | 数量 | 耗时 |
 |------|------|------|------|
-| 单元测试 | src/**/\*.rs (各模块内 #[cfg(test)]) | 89 | ~60s |
-| 集成测试 | tests/integration.rs | 18 | ~0.2s |
+| 单元测试 | src/**/\*.rs (各模块内 #[cfg(test)]) | 99 | ~55s |
+| 集成测试 | tests/integration.rs | 20 | ~0.2s |
 | 生命周期测试 | tests/project_lifecycle.rs | 8 | ~0.01s |
 | 异常+性能+高级集成 | tests/edge_and_perf.rs | 20 | ~1.4s |
 
