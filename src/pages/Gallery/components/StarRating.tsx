@@ -18,7 +18,9 @@ function StarRatingInner({ value, onChange, size = "medium", allowClear = true }
 
   const handleClick = (star: number) => {
     if (!onChange) return;
-    onChange(allowClear && star === value ? 0 : star);
+    const newValue = allowClear && star === value ? 0 : star;
+    console.log(`[StarRating] click star=${star} value=${value} allowClear=${allowClear} → newValue=${newValue}`);
+    onChange(newValue);
   };
 
   return (

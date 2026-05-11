@@ -43,6 +43,7 @@ function GalleryPage() {
   const [rotation, setRotation] = useState(0);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [installedApps, setInstalledApps] = useState<InstalledAppInfo[]>([]);
+  const wheelAccRef = useRef(0);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef({ startX: 0, startY: 0, panX: 0, panY: 0 });
 
@@ -106,13 +107,15 @@ function GalleryPage() {
   const handleRate = useCallback(async (rating: number) => {
     const photo = photos[previewIndex];
     if (!photo) return;
-    // 乐观更新：先改 UI，再发请求
+    console.log(`[handleRate] photo=${photo.id} rating=${rating}`);
+    // 乐观更新：先改 UI
     const updated = photos.map((p, i) => i === previewIndex ? { ...p, rating } : p);
     setPhotos(updated, total);
     try {
       await photoService.updateRating(photo.id, rating);
-    } catch {
-      // 失败回退
+      console.log(`[handleRate] API success`);
+    } catch (e) {
+      console.error(`[handleRate] API fail, revert:`, e);
       setPhotos(photos, total);
     }
   }, [photos, previewIndex, total, setPhotos]);
@@ -180,10 +183,15 @@ function GalleryPage() {
       });
       setPan({ x: 0, y: 0 });
     } else {
-      // 滚轮切图
-      const delta = e.deltaY > 0 ? 1 : -1;
-      const next = Math.max(0, Math.min(photos.length - 1, previewIndex + delta));
-      setPreviewIndex(next);
+      // 滚轮切图（累积 delta）
+      wheelAccRef.current += e.deltaY;
+      const threshold = 40;
+      if (Math.abs(wheelAccRef.current) >= threshold) {
+        const steps = Math.trunc(wheelAccRef.current / threshold);
+        wheelAccRef.current -= steps * threshold;
+        const next = Math.max(0, Math.min(photos.length - 1, previewIndex + steps));
+        setPreviewIndex(next);
+      }
     }
   }, [photos.length, setPreviewIndex]);
 
