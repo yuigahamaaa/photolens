@@ -4,11 +4,13 @@
  */
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Spin, Empty, Select, Button, Space } from "antd";
+import { Spin, Empty, Select, Button, Space, Dropdown, message } from "antd";
+import { FolderOpenOutlined, ExportOutlined } from "@ant-design/icons";
 import { invoke } from "@tauri-apps/api/core";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useAppStore } from "../../stores/appStore";
 import { photoService } from "../../services/photoService";
+import { projectService, InstalledAppInfo } from "../../services/projectService";
 import { colors } from "../../styles/theme";
 import { GALLERY_POLL_INTERVAL_MS, GALLERY_POLL_TIMEOUT_MS } from "../../constants";
 import { listen } from "@tauri-apps/api/event";
@@ -40,6 +42,7 @@ function GalleryPage() {
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [installedApps, setInstalledApps] = useState<InstalledAppInfo[]>([]);
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef({ startX: 0, startY: 0, panX: 0, panY: 0 });
 
@@ -182,6 +185,37 @@ function GalleryPage() {
     setPan({ x: 0, y: 0 });
   }, []);
 
+  // 加载已安装的图片软件
+  useEffect(() => {
+    (async () => {
+      try {
+        const keywords = ['Photoshop', 'Lightroom', 'Capture One', 'PixelCake', '像素蛋糕', 'Affinity', 'GIMP', 'DxO', 'Luminar', 'ON1', 'RawTherapee', 'darktable'];
+        const all: InstalledAppInfo[] = [];
+        for (const kw of keywords) {
+          try {
+            const r = await invoke<InstalledAppInfo[]>('search_installed_apps', { name: kw });
+            if (Array.isArray(r)) all.push(...r);
+          } catch { /* skip */ }
+        }
+        setInstalledApps(all.filter((a, i, s) => i === s.findIndex(x => x.name === a.name)));
+      } catch { /* ignore */ }
+    })();
+  }, []);
+
+  // 用系统默认方式打开
+  const handleOpenDefault = useCallback(async () => {
+    const photo = photos[previewIndex];
+    if (!photo) return;
+    try { await projectService.openWith(photo.filepath); } catch { message.error("打开失败"); }
+  }, [photos, previewIndex]);
+
+  // 用指定软件打开
+  const handleOpenWith = useCallback(async (appName: string) => {
+    const photo = photos[previewIndex];
+    if (!photo) return;
+    try { await projectService.openWith(photo.filepath, appName || undefined); } catch { message.error("打开失败"); }
+  }, [photos, previewIndex]);
+
   // 键盘快捷键
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -230,6 +264,22 @@ function GalleryPage() {
           <Button size="small" onClick={() => setZoom((z) => Math.max(0.1, Math.round((z - 0.15) * 100) / 100))}>-</Button>
           <Button size="small" onClick={handleFitScreen}>适合</Button>
         </Space>
+        <Button size="small" icon={<FolderOpenOutlined />} onClick={handleOpenDefault} disabled={!photos[previewIndex]}>打开</Button>
+        <Dropdown
+          menu={{
+            items: [
+              { key: "default", label: "系统默认查看器", onClick: () => handleOpenWith("") },
+              { type: "divider" },
+              ...installedApps.length > 0
+                ? installedApps.map((a) => ({ key: a.name, label: a.name, onClick: () => handleOpenWith(a.name) }))
+                : [{ key: "none", label: "未找到图片软件", disabled: true }],
+            ],
+          }}
+          trigger={["click"]}
+          disabled={!photos[previewIndex]}
+        >
+          <Button size="small" icon={<ExportOutlined />}>用其他软件打开</Button>
+        </Dropdown>
         <span style={{ color: colors.textSecondary, fontSize: 12 }}>
           {photos.length > 0 ? `${previewIndex + 1} / ${photos.length}` : "无照片"}
           {zoom !== 1 && <span style={{ marginLeft: 8 }}>{Math.round(zoom * 100)}%</span>}
