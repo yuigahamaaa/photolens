@@ -158,11 +158,11 @@ fn read_raw_image_data(path: &std::path::Path) -> Result<Vec<u8>, String> {
         }
     }
 
-    // 2. 提取预览/原图（JPEG 质量 95）
+    // 2. 提取预览/原图（质量 100，视觉无损）
     match crate::core::raw_processor::read_raw_preview(path) {
         Ok(img) => {
             log::info!("RAW 图尺寸: {}x{}", img.width(), img.height());
-            return crate::core::raw_processor::encode_jpeg_quality(&img, 95);
+            return crate::core::raw_processor::encode_jpeg_quality(&img, 100);
         }
         Err(e) => log::warn!("RAW 读取失败 {:?}: {}", path, e),
     }

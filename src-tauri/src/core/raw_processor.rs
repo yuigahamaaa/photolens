@@ -163,11 +163,12 @@ pub fn read_raw_preview(path: &Path) -> Result<image::DynamicImage, Box<dyn std:
     Err("RAW 完全解码和内嵌预览均失败".into())
 }
 
-/// 保存 RAW 预览到磁盘（供大图预览缓存）
+/// 保存 RAW 预览到磁盘（PNG 无损缓存）
 pub fn save_raw_preview(source: &Path, dest: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let img = read_raw_preview(source)?;
-    log::info!("RAW 预览缓存: {:?} -> {:?} ({}x{})", source, dest, img.width(), img.height());
-    save_jpeg_quality(&img, dest, 95)?;
+    log::info!("RAW 预览缓存 PNG: {:?} -> {:?} ({}x{})", source, dest, img.width(), img.height());
+    let data = encode_png(&img)?;
+    std::fs::write(dest, data)?;
     Ok(())
 }
 
@@ -274,7 +275,7 @@ fn decode_raw_full(path: &Path) -> Result<image::DynamicImage, Box<dyn std::erro
 }
 
 /// 高质量 JPEG 保存（质量 95，保留更多细节）
-/// 高质量 JPEG 编码为字节
+/// 无损级 JPEG 编码（质量 100，视觉无损）
 pub fn encode_jpeg_quality(img: &image::DynamicImage, quality: u8) -> Result<Vec<u8>, String> {
     use image::codecs::jpeg::JpegEncoder;
     let mut buf = std::io::Cursor::new(Vec::new());
@@ -285,13 +286,16 @@ pub fn encode_jpeg_quality(img: &image::DynamicImage, quality: u8) -> Result<Vec
     Ok(buf.into_inner())
 }
 
-fn save_jpeg_quality(img: &image::DynamicImage, dest: &Path, quality: u8) -> Result<(), Box<dyn std::error::Error>> {
-    use image::codecs::jpeg::JpegEncoder;
-    let mut buf = std::fs::File::create(dest)?;
-    let mut enc = JpegEncoder::new_with_quality(&mut buf, quality);
-    let data = img.to_rgb8();
-    enc.encode(&data, img.width(), img.height(), image::ColorType::Rgb8)?;
-    Ok(())
+/// PNG 无损编码（原始画质，零损失）
+pub fn encode_png(img: &image::DynamicImage) -> Result<Vec<u8>, String> {
+    use image::codecs::png::PngEncoder;
+    use image::ImageEncoder;
+    let mut buf = std::io::Cursor::new(Vec::new());
+    let enc = PngEncoder::new(&mut buf);
+    let rgb = img.to_rgb8();
+    enc.write_image(&rgb, img.width(), img.height(), image::ColorType::Rgb8.into())
+        .map_err(|e| format!("PNG 编码失败: {}", e))?;
+    Ok(buf.into_inner())
 }
 
 /// 等比缩放图片到指定最大边长
