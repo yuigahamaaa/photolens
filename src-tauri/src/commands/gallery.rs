@@ -158,15 +158,13 @@ fn read_raw_image_data(path: &std::path::Path) -> Result<Vec<u8>, String> {
         }
     }
 
-    // 2. 提取内嵌预览
+    // 2. 提取预览/原图（JPEG 质量 95）
     match crate::core::raw_processor::read_raw_preview(path) {
         Ok(img) => {
-            let mut buf = std::io::Cursor::new(Vec::new());
-            img.write_to(&mut buf, image::ImageFormat::Jpeg)
-                .map_err(|e| format!("JPEG 编码失败: {}", e))?;
-            return Ok(buf.into_inner());
+            log::info!("RAW 图尺寸: {}x{}", img.width(), img.height());
+            return crate::core::raw_processor::encode_jpeg_quality(&img, 95);
         }
-        Err(e) => log::warn!("RAW 内嵌预览失败 {:?}: {}", path, e),
+        Err(e) => log::warn!("RAW 读取失败 {:?}: {}", path, e),
     }
 
     // 3. 回退：1200px 缩略图

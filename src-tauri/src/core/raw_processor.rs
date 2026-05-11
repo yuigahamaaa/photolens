@@ -131,35 +131,43 @@ fn empty_metadata(path: &Path) -> PhotoMetadata {
     }
 }
 
-/// 读取 RAW 文件预览图（用于大图显示）
+/// 读取 RAW 文件原图
 ///
-/// 优先级：内嵌 preview_image（~1600px）> thumbnail_image（~160px）
-/// 都不存在则返回错误
+/// 优先完全解码（解拜耳阵列→真·原图全分辨率），回退到内嵌预览。
 pub fn read_raw_preview(path: &Path) -> Result<image::DynamicImage, Box<dyn std::error::Error>> {
-    use std::fs::File;
+    // 1. 完全解码（解拜耳阵列，真原图全分辨率）
+    match decode_raw_full(path) {
+        Ok(img) => {
+            log::info!("RAW 完全解码: {}x{} (全分辨率)", img.width(), img.height());
+            return Ok(img);
+        }
+        Err(e) => log::warn!("RAW 完全解码失败: {}，回退内嵌预览", e),
+    }
 
+    // 2. 内嵌预览回退
+    use std::fs::File;
     let file = File::open(path)?;
     let mut rawfile = rawler::RawFile::new(path, file);
     let decoder = rawler::get_decoder(&mut rawfile)
         .map_err(|e| format!("RAW 解码器获取失败: {}", e))?;
 
-    // 优先大预览图
     if let Ok(Some(preview)) = decoder.preview_image(&mut rawfile) {
+        log::info!("RAW 内嵌预览: {}x{}", preview.width(), preview.height());
         return Ok(preview);
     }
-
-    // 回退到小缩略图
     if let Ok(Some(thumb)) = decoder.thumbnail_image(&mut rawfile) {
+        log::info!("RAW 小缩略图: {}x{}", thumb.width(), thumb.height());
         return Ok(thumb);
     }
 
-    Err("RAW 文件中没有嵌入预览图".into())
+    Err("RAW 完全解码和内嵌预览均失败".into())
 }
 
 /// 保存 RAW 预览到磁盘（供大图预览缓存）
 pub fn save_raw_preview(source: &Path, dest: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let img = read_raw_preview(source)?;
-    img.save_with_format(dest, ImageFormat::Jpeg)?;
+    log::info!("RAW 预览缓存: {:?} -> {:?} ({}x{})", source, dest, img.width(), img.height());
+    save_jpeg_quality(&img, dest, 95)?;
     Ok(())
 }
 
@@ -265,11 +273,28 @@ fn decode_raw_full(path: &Path) -> Result<image::DynamicImage, Box<dyn std::erro
     Ok(img)
 }
 
+/// 高质量 JPEG 保存（质量 95，保留更多细节）
+/// 高质量 JPEG 编码为字节
+pub fn encode_jpeg_quality(img: &image::DynamicImage, quality: u8) -> Result<Vec<u8>, String> {
+    use image::codecs::jpeg::JpegEncoder;
+    let mut buf = std::io::Cursor::new(Vec::new());
+    let mut enc = JpegEncoder::new_with_quality(&mut buf, quality);
+    let rgb = img.to_rgb8();
+    enc.encode(&rgb, img.width(), img.height(), image::ColorType::Rgb8)
+        .map_err(|e| format!("JPEG 编码失败: {}", e))?;
+    Ok(buf.into_inner())
+}
+
+fn save_jpeg_quality(img: &image::DynamicImage, dest: &Path, quality: u8) -> Result<(), Box<dyn std::error::Error>> {
+    use image::codecs::jpeg::JpegEncoder;
+    let mut buf = std::fs::File::create(dest)?;
+    let mut enc = JpegEncoder::new_with_quality(&mut buf, quality);
+    let data = img.to_rgb8();
+    enc.encode(&data, img.width(), img.height(), image::ColorType::Rgb8)?;
+    Ok(())
+}
+
 /// 等比缩放图片到指定最大边长
-///
-/// 使用 `thumbnail()` 而非 `resize_exact()`：
-/// - thumbnail 使用多步缩小算法，大图缩小时比 Lanczos3 快 50-100 倍
-/// - 质量对于 300px 缩略图完全足够
 fn resize_to_fit(img: image::DynamicImage, max_size: u32) -> image::DynamicImage {
     let (w, h) = (img.width(), img.height());
 
