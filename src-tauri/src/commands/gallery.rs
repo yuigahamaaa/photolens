@@ -188,15 +188,36 @@ fn read_or_generate_thumbnail(filepath: &str, thumb_path: Option<&str>, hash: &s
         }
     }
 
-    // 3. 缩略图不存在，只对 JPG 快速生成（RAW 太慢，不阻塞查询）
+    // 3. 缩略图不存在，从源文件生成
     let source = std::path::Path::new(filepath);
-    let lower = filepath.to_lowercase();
-    if source.exists() && (lower.ends_with(".jpg") || lower.ends_with(".jpeg")) {
-        if let Ok(std_path) = file_manager::get_thumbnail_path(hash) {
-            if raw_processor::generate_thumbnail(source, &std_path, 300).is_ok() {
-                if let Ok(data) = std::fs::read(&std_path) {
-                    let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
-                    return Some(format!("data:image/jpeg;base64,{}", b64));
+    if source.exists() {
+        let lower = filepath.to_lowercase();
+        let is_raw = lower.ends_with(".arw") || lower.ends_with(".srf") || lower.ends_with(".sr2")
+            || lower.ends_with(".cr2") || lower.ends_with(".cr3") || lower.ends_with(".crw")
+            || lower.ends_with(".nef") || lower.ends_with(".nrw") || lower.ends_with(".raf")
+            || lower.ends_with(".rw2") || lower.ends_with(".orf") || lower.ends_with(".dng");
+
+        if is_raw {
+            // RAW: 提取内嵌缩略图（快，~160px）
+            if let Ok(std_path) = file_manager::get_thumbnail_path(hash) {
+                if let Ok(img) = crate::core::raw_processor::read_raw_preview(source) {
+                    let thumb = img.thumbnail(300, 300);
+                    if thumb.save_with_format(&std_path, image::ImageFormat::Jpeg).is_ok() {
+                        if let Ok(data) = std::fs::read(&std_path) {
+                            let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+                            return Some(format!("data:image/jpeg;base64,{}", b64));
+                        }
+                    }
+                }
+            }
+        } else {
+            // JPG: 直接生成
+            if let Ok(std_path) = file_manager::get_thumbnail_path(hash) {
+                if raw_processor::generate_thumbnail(source, &std_path, 300).is_ok() {
+                    if let Ok(data) = std::fs::read(&std_path) {
+                        let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+                        return Some(format!("data:image/jpeg;base64,{}", b64));
+                    }
                 }
             }
         }
