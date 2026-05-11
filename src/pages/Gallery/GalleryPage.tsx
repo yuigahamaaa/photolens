@@ -106,12 +106,14 @@ function GalleryPage() {
   const handleRate = useCallback(async (rating: number) => {
     const photo = photos[previewIndex];
     if (!photo) return;
+    // 乐观更新：先改 UI，再发请求
+    const updated = photos.map((p, i) => i === previewIndex ? { ...p, rating } : p);
+    setPhotos(updated, total);
     try {
       await photoService.updateRating(photo.id, rating);
-      const updated = photos.map((p, i) => i === previewIndex ? { ...p, rating } : p);
-      setPhotos(updated, total);
     } catch {
-      // ignore
+      // 失败回退
+      setPhotos(photos, total);
     }
   }, [photos, previewIndex, total, setPhotos]);
 
