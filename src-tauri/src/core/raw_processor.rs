@@ -163,11 +163,11 @@ pub fn read_raw_preview(path: &Path) -> Result<image::DynamicImage, Box<dyn std:
     Err("RAW 完全解码和内嵌预览均失败".into())
 }
 
-/// 保存 RAW 预览到磁盘（PNG 无损缓存）
+/// 保存 RAW 预览到磁盘（JPEG 100 缓存）
 pub fn save_raw_preview(source: &Path, dest: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let img = read_raw_preview(source)?;
-    log::info!("RAW 预览缓存 PNG: {:?} -> {:?} ({}x{})", source, dest, img.width(), img.height());
-    let data = encode_png(&img)?;
+    log::info!("RAW 预览缓存: {:?} -> {:?} ({}x{})", source, dest, img.width(), img.height());
+    let data = encode_jpeg_quality(&img, 100)?;
     std::fs::write(dest, data)?;
     Ok(())
 }

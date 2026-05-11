@@ -145,31 +145,40 @@ pub fn delete_photo(
     Ok(deleted_ids)
 }
 
-/// 读取缩略图 base64
+/// RAW 图片数据（缓存 → 解码 → 回退）
 ///
-/// RAW 图片数据（缓存 → 内嵌预览 → 1200px 缩略图回退）
+/// 解码后自动写入缓存，下次秒出。
 fn read_raw_image_data(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let hash = crate::core::file_manager::compute_file_hash(path).ok();
+
     // 1. 优先读缓存
-    if let Ok(hash) = crate::core::file_manager::compute_file_hash(path) {
-        if let Ok(cache) = crate::core::file_manager::get_preview_path(&hash) {
+    if let Some(ref h) = hash {
+        if let Ok(cache) = crate::core::file_manager::get_preview_path(h) {
             if let Ok(data) = std::fs::read(&cache) {
                 return Ok(data);
             }
         }
     }
 
-    // 2. 提取预览/原图（质量 100，视觉无损）
+    // 2. 解码（质量 100，视觉无损）
     match crate::core::raw_processor::read_raw_preview(path) {
         Ok(img) => {
             log::info!("RAW 图尺寸: {}x{}", img.width(), img.height());
-            return crate::core::raw_processor::encode_jpeg_quality(&img, 100);
+            let data = crate::core::raw_processor::encode_jpeg_quality(&img, 100)?;
+            // 写入缓存
+            if let Some(ref h) = hash {
+                if let Ok(cache) = file_manager::get_preview_path(h) {
+                    let _ = std::fs::write(&cache, &data);
+                }
+            }
+            return Ok(data);
         }
         Err(e) => log::warn!("RAW 读取失败 {:?}: {}", path, e),
     }
 
     // 3. 回退：1200px 缩略图
-    let tmp = std::env::temp_dir().join(format!("photolens_raw_{}.jpg",
-        crate::core::file_manager::compute_file_hash(path).unwrap_or_default()));
+    let hash_str = hash.as_deref().unwrap_or("fallback");
+    let tmp = std::env::temp_dir().join(format!("photolens_raw_{}.jpg", hash_str));
     crate::core::raw_processor::generate_thumbnail(path, &tmp, 1200)
         .map_err(|e| format!("RAW 缩略图回退失败: {}", e))?;
     let data = std::fs::read(&tmp).map_err(|e| format!("读取回退缩略图失败: {}", e))?;

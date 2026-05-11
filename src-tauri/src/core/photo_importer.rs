@@ -94,7 +94,9 @@ pub fn process_file(path: &Path, config: &ImportConfig) -> Result<ProcessedPhoto
     if detection.file_type == camera_detector::FileType::Raw {
         if let Ok(preview_path) = file_manager::get_preview_path(&hash) {
             if !preview_path.exists() {
-                let _ = raw_processor::save_raw_preview(path, &preview_path);
+                if let Err(e) = raw_processor::save_raw_preview(path, &preview_path) {
+                    log::warn!("RAW 预览缓存失败 {:?}: {}", path, e);
+                }
             }
         }
     }
