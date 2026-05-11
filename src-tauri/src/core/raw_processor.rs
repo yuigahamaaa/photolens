@@ -156,6 +156,13 @@ pub fn read_raw_preview(path: &Path) -> Result<image::DynamicImage, Box<dyn std:
     Err("RAW 文件中没有嵌入预览图".into())
 }
 
+/// 保存 RAW 预览到磁盘（供大图预览缓存）
+pub fn save_raw_preview(source: &Path, dest: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let img = read_raw_preview(source)?;
+    img.save_with_format(dest, ImageFormat::Jpeg)?;
+    Ok(())
+}
+
 /// 生成缩略图
 ///
 /// # 参数

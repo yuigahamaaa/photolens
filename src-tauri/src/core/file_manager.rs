@@ -62,6 +62,16 @@ pub fn get_thumbnail_path(hash: &str) -> Result<PathBuf, std::io::Error> {
     Ok(thumb_dir.join(format!("{}.jpg", hash)))
 }
 
+/// 获取预览图缓存路径（~/.photolens/previews/<hash>.jpg）
+pub fn get_preview_path(hash: &str) -> Result<PathBuf, std::io::Error> {
+    let home = dirs::home_dir().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::NotFound, "无法获取用户主目录")
+    })?;
+    let preview_dir = home.join(constants::APP_DIR_NAME).join(constants::PREVIEW_DIR_NAME);
+    fs::create_dir_all(&preview_dir)?;
+    Ok(preview_dir.join(format!("{}.jpg", hash)))
+}
+
 /// 获取文件的不含扩展名的文件名
 pub fn file_stem(path: &Path) -> String {
     path.file_stem()

@@ -9,7 +9,7 @@
 use tauri::State;
 use crate::AppState;
 use crate::db::photo_repo;
-use crate::core::{file_manager, raw_processor};
+use crate::core::file_manager;
 use crate::constants;
 
 /// 分页获取图库照片（含缩略图 base64 数据）
@@ -44,7 +44,7 @@ pub fn get_gallery(
         let mut json = serde_json::to_value(photo).unwrap_or_default();
 
         // 读取或生成缩略图
-        let thumb_b64 = read_or_generate_thumbnail(&photo.filepath, photo.thumbnail_path.as_deref(), photo.hash.as_str());
+        let thumb_b64 = read_thumbnail_base64(&photo.filepath, photo.thumbnail_path.as_deref(), photo.hash.as_str());
         if let Some(b64) = thumb_b64 {
             json["thumbnail_data"] = serde_json::Value::String(b64);
         }
@@ -147,8 +147,18 @@ pub fn delete_photo(
 
 /// 读取缩略图 base64
 ///
-/// RAW 图片数据（内嵌预览 → 1200px 缩略图回退）
+/// RAW 图片数据（缓存 → 内嵌预览 → 1200px 缩略图回退）
 fn read_raw_image_data(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    // 1. 优先读缓存
+    if let Ok(hash) = crate::core::file_manager::compute_file_hash(path) {
+        if let Ok(cache) = crate::core::file_manager::get_preview_path(&hash) {
+            if let Ok(data) = std::fs::read(&cache) {
+                return Ok(data);
+            }
+        }
+    }
+
+    // 2. 提取内嵌预览
     match crate::core::raw_processor::read_raw_preview(path) {
         Ok(img) => {
             let mut buf = std::io::Cursor::new(Vec::new());
@@ -158,7 +168,8 @@ fn read_raw_image_data(path: &std::path::Path) -> Result<Vec<u8>, String> {
         }
         Err(e) => log::warn!("RAW 内嵌预览失败 {:?}: {}", path, e),
     }
-    // 回退：生成 1200px 缩略图
+
+    // 3. 回退：1200px 缩略图
     let tmp = std::env::temp_dir().join(format!("photolens_raw_{}.jpg",
         crate::core::file_manager::compute_file_hash(path).unwrap_or_default()));
     crate::core::raw_processor::generate_thumbnail(path, &tmp, 1200)
@@ -168,8 +179,8 @@ fn read_raw_image_data(path: &std::path::Path) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-/// 从已知路径读取缩略图，不在此处生成（避免阻塞）
-fn read_or_generate_thumbnail(filepath: &str, thumb_path: Option<&str>, hash: &str) -> Option<String> {
+/// 读取缩略图 base64（只读磁盘，不生成——缩略图在导入/扫描时生成）
+fn read_thumbnail_base64(_filepath: &str, thumb_path: Option<&str>, hash: &str) -> Option<String> {
     use base64::Engine;
 
     // 1. 从已知路径读取
@@ -185,41 +196,6 @@ fn read_or_generate_thumbnail(filepath: &str, thumb_path: Option<&str>, hash: &s
         if let Ok(data) = std::fs::read(&std_path) {
             let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
             return Some(format!("data:image/jpeg;base64,{}", b64));
-        }
-    }
-
-    // 3. 缩略图不存在，从源文件生成
-    let source = std::path::Path::new(filepath);
-    if source.exists() {
-        let lower = filepath.to_lowercase();
-        let is_raw = lower.ends_with(".arw") || lower.ends_with(".srf") || lower.ends_with(".sr2")
-            || lower.ends_with(".cr2") || lower.ends_with(".cr3") || lower.ends_with(".crw")
-            || lower.ends_with(".nef") || lower.ends_with(".nrw") || lower.ends_with(".raf")
-            || lower.ends_with(".rw2") || lower.ends_with(".orf") || lower.ends_with(".dng");
-
-        if is_raw {
-            // RAW: 提取内嵌缩略图（快，~160px）
-            if let Ok(std_path) = file_manager::get_thumbnail_path(hash) {
-                if let Ok(img) = crate::core::raw_processor::read_raw_preview(source) {
-                    let thumb = img.thumbnail(300, 300);
-                    if thumb.save_with_format(&std_path, image::ImageFormat::Jpeg).is_ok() {
-                        if let Ok(data) = std::fs::read(&std_path) {
-                            let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
-                            return Some(format!("data:image/jpeg;base64,{}", b64));
-                        }
-                    }
-                }
-            }
-        } else {
-            // JPG: 直接生成
-            if let Ok(std_path) = file_manager::get_thumbnail_path(hash) {
-                if raw_processor::generate_thumbnail(source, &std_path, 300).is_ok() {
-                    if let Ok(data) = std::fs::read(&std_path) {
-                        let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
-                        return Some(format!("data:image/jpeg;base64,{}", b64));
-                    }
-                }
-            }
         }
     }
 

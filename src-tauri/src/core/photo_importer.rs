@@ -73,15 +73,31 @@ pub fn process_file(path: &Path, config: &ImportConfig) -> Result<ProcessedPhoto
         .map(|m| m.len() as i64)
         .unwrap_or(0);
 
-    // 6. 生成缩略图
-    let thumbnail_path = file_manager::get_thumbnail_path(&hash)
-        .map(|p| p.to_string_lossy().to_string())
-        .ok();
-    let t = Instant::now();
-    if let Some(ref tp) = thumbnail_path {
-        let _ = raw_processor::generate_thumbnail(path, std::path::Path::new(tp), config.thumb_size);
+    // 6. 生成缩略图（失败则不设置 thumbnail_path）
+    let thumbnail_path = {
+        let tp = file_manager::get_thumbnail_path(&hash)
+            .map(|p| p.to_string_lossy().to_string())
+            .ok();
+        match tp {
+            Some(ref path_str) => {
+                match raw_processor::generate_thumbnail(path, std::path::Path::new(path_str), config.thumb_size) {
+                    Ok(()) => Some(path_str.clone()),
+                    Err(_) => None,
+                }
+            }
+            None => None,
+        }
+    };
+    let thumb_ms = 0u128;
+
+    // 6b. RAW 文件：缓存预览图（供大图预览直接读取）
+    if detection.file_type == camera_detector::FileType::Raw {
+        if let Ok(preview_path) = file_manager::get_preview_path(&hash) {
+            if !preview_path.exists() {
+                let _ = raw_processor::save_raw_preview(path, &preview_path);
+            }
+        }
     }
-    let thumb_ms = t.elapsed().as_millis();
 
     let total_ms = total_start.elapsed().as_millis();
     let filename = path.file_name().unwrap_or_default().to_string_lossy();

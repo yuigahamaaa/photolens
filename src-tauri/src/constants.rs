@@ -26,5 +26,8 @@ pub const THUMBNAIL_DIR_NAME: &str = "thumbnails";
 /// 备份子目录名
 pub const BACKUP_DIR_NAME: &str = "backup";
 
+/// 大图预览缓存子目录名
+pub const PREVIEW_DIR_NAME: &str = "previews";
+
 /// Tauri 应用数据目录名
 pub const TAURI_APP_DIR_NAME: &str = "com.photolens.desktop";
