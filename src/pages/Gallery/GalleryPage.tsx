@@ -179,10 +179,9 @@ function GalleryPage() {
       setPan({ x: 0, y: 0 });
     } else {
       // 滚轮切图
-      setPreviewIndex((i) => {
-        const next = i + (e.deltaY > 0 ? 1 : -1);
-        return Math.max(0, Math.min(photos.length - 1, next));
-      });
+      const delta = e.deltaY > 0 ? 1 : -1;
+      const next = Math.max(0, Math.min(photos.length - 1, previewIndex + delta));
+      setPreviewIndex(next);
     }
   }, [photos.length, setPreviewIndex]);
 
@@ -191,7 +190,7 @@ function GalleryPage() {
   }, []);
 
   const handleDoubleClick = useCallback(() => {
-    setZoom((z) => z === 1 ? 2 : 1);
+    setZoom((z) => z === 1 ? 1.5 : 1);
     setPan({ x: 0, y: 0 });
   }, []);
 
