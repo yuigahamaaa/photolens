@@ -147,8 +147,28 @@ pub fn delete_photo(
 
 /// 读取缩略图 base64
 ///
-/// 优先从已知路径读取，回退到标准路径。不在此处生成缩略图（太慢，会阻塞图库查询），
-/// 缩略图在导入/扫描时生成，缺失的作为异步任务补全。
+/// RAW 图片数据（内嵌预览 → 1200px 缩略图回退）
+fn read_raw_image_data(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    match crate::core::raw_processor::read_raw_preview(path) {
+        Ok(img) => {
+            let mut buf = std::io::Cursor::new(Vec::new());
+            img.write_to(&mut buf, image::ImageFormat::Jpeg)
+                .map_err(|e| format!("JPEG 编码失败: {}", e))?;
+            return Ok(buf.into_inner());
+        }
+        Err(e) => log::warn!("RAW 内嵌预览失败 {:?}: {}", path, e),
+    }
+    // 回退：生成 1200px 缩略图
+    let tmp = std::env::temp_dir().join(format!("photolens_raw_{}.jpg",
+        crate::core::file_manager::compute_file_hash(path).unwrap_or_default()));
+    crate::core::raw_processor::generate_thumbnail(path, &tmp, 1200)
+        .map_err(|e| format!("RAW 缩略图回退失败: {}", e))?;
+    let data = std::fs::read(&tmp).map_err(|e| format!("读取回退缩略图失败: {}", e))?;
+    let _ = std::fs::remove_file(&tmp);
+    Ok(data)
+}
+
+/// 从已知路径读取缩略图，不在此处生成（避免阻塞）
 fn read_or_generate_thumbnail(filepath: &str, thumb_path: Option<&str>, hash: &str) -> Option<String> {
     use base64::Engine;
 
@@ -187,8 +207,8 @@ fn read_or_generate_thumbnail(filepath: &str, thumb_path: Option<&str>, hash: &s
 
 /// 获取原图 base64 数据（用于大图预览）
 ///
-/// JPG/PNG: 直接读取文件并 base64 编码
-/// RAW (ARW/NEF/CR2/CR3/etc): 提取内嵌 JPEG 预览再 base64
+/// JPG: 直接读取文件并 base64
+/// RAW: 提取内嵌预览；失败则生成 1200px 缩略图回退
 #[tauri::command]
 pub fn get_image_data(
     filepath: String,
@@ -200,28 +220,17 @@ pub fn get_image_data(
         return Err(format!("文件不存在: {}", filepath));
     }
 
-    // 检测文件类型
     let detection = crate::core::camera_detector::detect_from_path(path);
     let is_raw = detection.file_type == crate::core::camera_detector::FileType::Raw;
 
     let data = if is_raw {
-        // RAW 文件：提取内嵌 JPEG 预览
-        let img = crate::core::raw_processor::read_raw_preview(path)
-            .map_err(|e| format!("RAW 解码失败: {}", e))?;
-
-        // 编码为 JPEG
-        let mut buf = std::io::Cursor::new(Vec::new());
-        img.write_to(&mut buf, image::ImageFormat::Jpeg)
-            .map_err(|e| format!("JPEG 编码失败: {}", e))?;
-        buf.into_inner()
+        read_raw_image_data(path).map_err(|e| format!("RAW: {}", e))?
     } else {
-        std::fs::read(path)
-            .map_err(|e| format!("读取文件失败: {}", e))?
+        std::fs::read(path).map_err(|e| format!("读取文件失败: {}", e))?
     };
 
-    let mime = "image/jpeg";
     let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
-    Ok(format!("data:{};base64,{}", mime, b64))
+    Ok(format!("data:image/jpeg;base64,{}", b64))
 }
 
 /// 更新照片评分
