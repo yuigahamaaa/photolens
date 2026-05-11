@@ -140,4 +140,25 @@ mod tests {
         let result = compute_file_hash(std::path::Path::new("/nonexistent/file.txt"));
         assert!(result.is_err());
     }
+
+    #[test]
+    fn test_get_thumbnail_path_format() {
+        let path = get_thumbnail_path("abc123").unwrap();
+        assert!(path.to_string_lossy().contains(".photolens"), "应在 .photolens 目录下");
+        assert!(path.to_string_lossy().ends_with("abc123.jpg"), "应以 hash.jpg 结尾");
+    }
+
+    #[test]
+    fn test_get_preview_path_format() {
+        let path = get_preview_path("xyz789").unwrap();
+        assert!(path.to_string_lossy().contains("previews"), "应在 previews 子目录下");
+        assert!(path.to_string_lossy().ends_with("xyz789.jpg"), "应以 hash.jpg 结尾");
+    }
+
+    #[test]
+    fn test_thumbnail_and_preview_different_dirs() {
+        let thumb = get_thumbnail_path("same_hash").unwrap();
+        let preview = get_preview_path("same_hash").unwrap();
+        assert_ne!(thumb, preview, "缩略图和预览应在不同目录");
+    }
 }

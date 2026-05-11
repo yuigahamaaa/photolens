@@ -552,10 +552,64 @@ mod tests {
 
     #[test]
     fn test_all_camera_raw_extensions_supported() {
-        // 验证支持所有主流相机 RAW 格式
         let exts = crate::core::camera_detector::raw_extensions();
         for ext in ["arw", "srf", "sr2", "cr2", "cr3", "crw", "nef", "nrw", "raf", "rw2", "orf", "dng"] {
             assert!(exts.contains(&ext), "应支持 {} 格式", ext);
         }
+    }
+
+    // ── JPEG/PNG 编码测试 ──
+
+    #[test]
+    fn test_encode_jpeg_quality_valid() {
+        let img = image::DynamicImage::ImageRgb8(
+            image::RgbImage::from_fn(100, 100, |x, y| image::Rgb([x as u8, y as u8, 128]))
+        );
+        let data = encode_jpeg_quality(&img, 90).unwrap();
+        assert!(!data.is_empty());
+        // JPEG 以 0xFF 0xD8 开头
+        assert_eq!(data[0], 0xFF);
+        assert_eq!(data[1], 0xD8);
+    }
+
+    #[test]
+    fn test_encode_jpeg_quality_100() {
+        let img = image::DynamicImage::ImageRgb8(
+            image::RgbImage::from_fn(50, 50, |_, _| image::Rgb([255, 0, 0]))
+        );
+        let data = encode_jpeg_quality(&img, 100).unwrap();
+        assert!(data.len() > 100, "质量 100 的 JPEG 不应太小");
+    }
+
+    #[test]
+    fn test_encode_png_valid() {
+        let img = image::DynamicImage::ImageRgb8(
+            image::RgbImage::from_fn(50, 50, |x, y| image::Rgb([x as u8, y as u8, 128]))
+        );
+        let data = encode_png(&img).unwrap();
+        assert!(!data.is_empty());
+        // PNG 以 0x89 0x50 0x4E 0x47 (PNG magic) 开头
+        assert_eq!(&data[0..4], &[0x89, 0x50, 0x4E, 0x47]);
+    }
+
+    #[test]
+    fn test_save_raw_preview_jpg_file() {
+        let dir = std::env::temp_dir().join("photolens_test_save_preview");
+        std::fs::create_dir_all(&dir).unwrap();
+        // 创建 JPG 测试文件
+        let src = dir.join("test.jpg");
+        let img = image::DynamicImage::ImageRgb8(
+            image::RgbImage::from_fn(100, 100, |x, y| image::Rgb([x as u8, y as u8, 128]))
+        );
+        img.save_with_format(&src, image::ImageFormat::Jpeg).unwrap();
+
+        let dest = dir.join("cached.jpg");
+        // JPG 文件走 read_raw_preview 会失败（不是 RAW），然后回退到内嵌预览也会失败
+        // 但 save_raw_preview 应该能处理
+        let result = save_raw_preview(&src, &dest);
+        // 预期失败（JPG 文件无法转 RAW 预览）
+        assert!(result.is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

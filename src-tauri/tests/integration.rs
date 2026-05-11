@@ -340,16 +340,58 @@ fn test_get_image_data_decoded_is_valid_jpeg() {
     let dir = setup_test_dir("image_data_valid");
     create_test_jpg(&dir, "photo.jpg");
     let path = dir.join("photo.jpg");
-
-    let result = app_lib::commands::gallery::get_image_data(
-        path.to_string_lossy().to_string()
-    ).unwrap();
+    let result = app_lib::commands::gallery::get_image_data(path.to_string_lossy().to_string()).unwrap();
     assert!(result.starts_with("data:image/jpeg;base64,"));
     let b64 = result.strip_prefix("data:image/jpeg;base64,").unwrap();
     let decoded = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64).unwrap();
-    // 验证是有效的 JPEG（JPEG 文件以 FF D8 开头）
-    assert!(decoded[0] == 0xFF && decoded[1] == 0xD8, "应输出有效 JPEG 数据");
-    assert!(decoded.len() > 100, "JPEG 数据不应太小");
-
+    assert!(decoded[0] == 0xFF && decoded[1] == 0xD8);
+    assert!(decoded.len() > 100);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ═══════════════════════════════════════════
+// 命令级集成测试
+// ═══════════════════════════════════════════
+
+#[test]
+fn test_get_photo_detail_existing() {
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+    app_lib::db::schema::run_migrations(&conn).unwrap();
+    conn.execute("INSERT INTO projects (name, description) VALUES ('P','/test')", []).unwrap();
+    let pid = conn.last_insert_rowid();
+    let photo = app_lib::db::photo_repo::Photo {
+        id: 0, filename: "test.jpg".into(), filepath: "/test/test.jpg".into(),
+        file_type: "jpg".into(), file_size: 1000, hash: "hhh".into(),
+        camera_brand: None, camera_model: None, lens_model: None,
+        shot_at: None, width: None, height: None, iso: None, aperture: None,
+        shutter_speed: None, focal_length: None, paired_id: None,
+        project_id: Some(pid), source_type: "local_folder".into(),
+        source_path: None, import_batch: None, thumbnail_path: None,
+        is_deleted: false, is_favorite: false, rating: 0,
+        created_at: String::new(), updated_at: String::new(),
+    };
+    let id = app_lib::db::photo_repo::insert_photo(&conn, &photo).unwrap();
+    let detail = app_lib::db::photo_repo::get_photo_by_id(&conn, id).unwrap().unwrap();
+    assert_eq!(detail.filename, "test.jpg");
+}
+
+#[test]
+fn test_stats_after_insert_and_delete() {
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+    app_lib::db::schema::run_migrations(&conn).unwrap();
+    conn.execute("INSERT INTO projects (name, description) VALUES ('P','/test')", []).unwrap();
+    let pid = conn.last_insert_rowid();
+    for i in 0..5 {
+        conn.execute("INSERT INTO photos (filename,filepath,file_type,file_size,hash,project_id,source_type,source_path,is_deleted,is_favorite,rating) VALUES (?1,?2,'jpg',1000,?3,?4,'local_folder',?2,0,0,0)",
+            rusqlite::params![format!("{}.jpg",i), format!("/test/{}.jpg",i), format!("h{}",i), pid]).unwrap();
+    }
+    let s1 = app_lib::db::photo_repo::get_stats_filtered(&conn, Some(pid)).unwrap();
+    assert_eq!(s1.total, 5);
+    let ids: Vec<i64> = conn.prepare("SELECT id FROM photos WHERE project_id=?1 LIMIT 2").unwrap()
+        .query_map(rusqlite::params![pid], |r| r.get(0)).unwrap().filter_map(|r| r.ok()).collect();
+    for id in &ids { app_lib::db::photo_repo::soft_delete_photo(&conn, *id).unwrap(); }
+    let s2 = app_lib::db::photo_repo::get_stats_filtered(&conn, Some(pid)).unwrap();
+    assert_eq!(s2.total, 3);
 }
