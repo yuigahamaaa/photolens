@@ -168,13 +168,23 @@ function GalleryPage() {
 
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
-    const factor = 1.1;
-    setZoom((z) => {
-      const newZ = e.deltaY > 0 ? z / factor : z * factor;
-      return Math.max(0.1, Math.min(20, Math.round(newZ * 100) / 100));
-    });
-    setPan({ x: 0, y: 0 });
-  }, []);
+    if (e.ctrlKey || e.metaKey) {
+      // Ctrl+滚轮：平滑缩放
+      const factor = 1.05;
+      const delta = e.deltaY > 0 ? 1 / factor : factor;
+      setZoom((z) => {
+        const newZ = z * delta;
+        return Math.max(0.1, Math.min(20, Math.round(newZ * 100) / 100));
+      });
+      setPan({ x: 0, y: 0 });
+    } else {
+      // 滚轮切图
+      setPreviewIndex((i) => {
+        const next = i + (e.deltaY > 0 ? 1 : -1);
+        return Math.max(0, Math.min(photos.length - 1, next));
+      });
+    }
+  }, [photos.length, setPreviewIndex]);
 
   const handleFitScreen = useCallback(() => {
     setZoom(1); setRotation(0); setPan({ x: 0, y: 0 });
