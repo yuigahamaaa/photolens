@@ -1046,4 +1046,34 @@ mod tests {
         assert_eq!(r.photos.len(), 1);
         assert_eq!(r.photos[0].id, id2);
     }
+
+    #[test]
+    fn test_update_rating_batch_empty() {
+        let conn = setup();
+        // 空数组不应报错
+        let result = update_rating_batch(&conn, &[], 3);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_get_gallery_rating_filter_no_match() {
+        let conn = setup();
+        let pid = create_project(&conn, "P1");
+        insert_photo(&conn, &make_photo(pid, "a.jpg", "h1", "jpg")).unwrap();
+        insert_photo(&conn, &make_photo(pid, "b.jpg", "h2", "jpg")).unwrap();
+
+        let r = get_gallery(&conn, &GalleryQuery {
+            project_id: Some(pid), file_type: None, min_rating: Some(5), page: 1, size: 10,
+        }).unwrap();
+        assert_eq!(r.photos.len(), 0);
+        assert_eq!(r.total, 0);
+    }
+
+    #[test]
+    fn test_update_rating_nonexistent_id() {
+        let conn = setup();
+        // 不存在的 ID 不应 panic
+        let result = update_rating(&conn, 99999, 3);
+        assert!(result.is_ok()); // SQLite UPDATE 不报错，只是影响 0 行
+    }
 }
