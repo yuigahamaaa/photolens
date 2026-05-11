@@ -128,11 +128,11 @@ fn group_files_by_prefix(files: Vec<ScannedFile>) -> Vec<ScannedGroup> {
 
     for file in files {
         // 如果文件名有扩展名，使用去掉扩展名的部分作为分组键
-        let key = if file.filename.contains('.') {
-            file.filename[..file.filename.rfind('.').unwrap()].to_string()
-        } else {
-            file.filename.clone()
-        };
+        // 用 rfind 安全去掉扩展名：找不到 '.' 或用 '.' 开头（隐藏文件）保留完整名
+        let key = file.filename.rfind('.')
+            .filter(|&pos| pos > 0)
+            .map(|pos| file.filename[..pos].to_string())
+            .unwrap_or_else(|| file.filename.clone());
 
         groups.entry(key).or_default().push(file);
     }

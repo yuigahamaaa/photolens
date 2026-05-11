@@ -4,8 +4,7 @@
  */
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Spin, Empty, Select, Button, Space, Popconfirm, message } from "antd";
-import { DeleteOutlined } from "@ant-design/icons";
+import { Spin, Empty, Select, Button, Space } from "antd";
 import { invoke } from "@tauri-apps/api/core";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useAppStore } from "../../stores/appStore";
@@ -27,13 +26,13 @@ function GalleryPage() {
   const filterFileType = usePhotoStore((s) => s.filterFileType);
   const filterMinRating = usePhotoStore((s) => s.filterMinRating);
   const previewIndex = usePhotoStore((s) => s.previewIndex);
-  const selectedIds = usePhotoStore((s) => s.selectedIds);
+
   const setPhotos = usePhotoStore((s) => s.setPhotos);
   const setPage = usePhotoStore((s) => s.setPage);
   const setStats = usePhotoStore((s) => s.setStats);
   const setFilter = usePhotoStore((s) => s.setFilter);
   const setPreviewIndex = usePhotoStore((s) => s.setPreviewIndex);
-  const toggleSelect = usePhotoStore((s) => s.toggleSelect);
+
 
   const [loading, setLoading] = useState(false);
   const [fullImgSrc, setFullImgSrc] = useState("");

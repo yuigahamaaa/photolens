@@ -199,7 +199,9 @@ pub fn generate_thumbnail(source: &Path, dest: &Path, max_size: u32) -> Result<(
     let resized = resize_to_fit(img, max_size);
 
     // 保存为 JPG
-    std::fs::create_dir_all(dest.parent().unwrap())?;
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     resized.save_with_format(dest, ImageFormat::Jpeg)?;
 
     log::info!("缩略图已生成: {:?}", dest);

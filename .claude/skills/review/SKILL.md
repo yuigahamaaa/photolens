@@ -13,32 +13,26 @@ SKIP: 没有代码变更时、纯方案讨论阶段
 
 ---
 
+## 自动化门禁（已配置，无需手动触发）
+
+**Git hooks 在提交和推送时自动运行测试，不通过就阻止。**
+
+| 触发时机 | 自动执行 | 失败后果 |
+|----------|----------|----------|
+| `git commit` | `cargo test --lib` + `npx tsc --noEmit` | 阻止提交 |
+| `git push` | `cargo test`（全量） | 阻止推送 |
+
+**你不需要记得跑测试——git 会替你做。**
+
 ## 审核流程（4 步，顺序执行）
 
-### 第 1 步：测试门禁（硬门禁 🔴）
+### 第 1 步：确认测试已过（自动门禁已跑过）
 
-**测试不通过 → 审核终止，不准合入。没有例外。**
+因为 git hooks 已经在 commit 时跑过测试，这一步只需确认：
 
-```
-cd src-tauri
-cargo test
-cargo test --test integration
-cargo test --test project_lifecycle
-cargo test --test edge_and_perf
-npx tsc --noEmit
-```
-
-检查项：
-- [ ] `cargo test` 全部通过
-- [ ] `npx tsc --noEmit` 全部通过
+- [ ] `git commit` 成功（说明自动测试已通过）
 - [ ] 新增代码有对应测试（新函数 → 新测试，新分支 → 新 case）
 - [ ] 没有被注释掉或 skip 的失败测试
-
-如果测试不通过：
-1. 列出失败测试和错误信息
-2. 判断是代码问题还是测试需要更新
-3. 如果是代码问题 → 退回编码阶段
-4. 如果是测试过时 → 要求同步更新测试
 
 ### 第 2 步：设计一致性审查
 

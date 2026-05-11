@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Card, Button, List, Empty, message, Input, Modal, Popconfirm, Spin, Progress } from "antd";
+import { Card, Button, List, Empty, message, Input, Modal, Popconfirm, Spin } from "antd";
 import { FolderOpenOutlined, ClockCircleOutlined, SyncOutlined, DeleteOutlined } from "@ant-design/icons";
 import { projectService, ProjectInfo } from "../../services/projectService";
 import { useAppStore } from "../../stores/appStore";
@@ -24,7 +24,7 @@ function ProjectPage() {
   const [pendingFolder, setPendingFolder] = useState("");
   const [projectName, setProjectName] = useState("");
   const [scanning, setScanning] = useState(false);
-  const [scanTotal, setScanTotal] = useState(0);
+
   const [scanPhase, setScanPhase] = useState("");
 
   useEffect(() => {

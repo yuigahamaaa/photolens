@@ -178,7 +178,9 @@ pub fn get_gallery(conn: &Connection, query: &GalleryQuery) -> Result<GalleryRes
     all_params.push(&size_i64);
     all_params.push(&offset_i64);
 
-    let photos = stmt.query_map(all_params.as_slice(), photo_from_row)?.filter_map(|r| r.ok()).collect();
+    let photos = stmt.query_map(all_params.as_slice(), photo_from_row)?.filter_map(|r| {
+        r.map_err(|e| log::warn!("图库行解析失败: {}", e)).ok()
+    }).collect();
 
     Ok(GalleryResult {
         photos,
