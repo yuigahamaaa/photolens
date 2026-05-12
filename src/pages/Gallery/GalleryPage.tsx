@@ -43,7 +43,8 @@ function GalleryPage() {
   const [rotation, setRotation] = useState(0);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [installedApps, setInstalledApps] = useState<InstalledAppInfo[]>([]);
-  const wheelAccRef = useRef(0);
+  const wheelAccRef = useRef(0);   // 滚轮切图累加器
+  const zoomAccRef = useRef(0);    // 滚轮缩放累加器
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef({ startX: 0, startY: 0, panX: 0, panY: 0 });
 
@@ -174,26 +175,34 @@ function GalleryPage() {
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
     if (e.ctrlKey || e.metaKey) {
-      // Ctrl+滚轮：平滑缩放
-      const factor = 1.05;
-      const delta = e.deltaY > 0 ? 1 / factor : factor;
-      setZoom((z) => {
-        const newZ = z * delta;
-        return Math.max(0.1, Math.min(20, Math.round(newZ * 100) / 100));
-      });
-      setPan({ x: 0, y: 0 });
+      // Ctrl+滚轮：累积缩放（阈值 50，倍率 1.02）
+      zoomAccRef.current += e.deltaY;
+      const zoomThreshold = 50;
+      if (Math.abs(zoomAccRef.current) >= zoomThreshold) {
+        const dir = Math.sign(zoomAccRef.current);
+        zoomAccRef.current = 0;
+        setZoom((z) => {
+          const newZ = dir > 0 ? z * 1.02 : z / 1.02;
+          return Math.max(0.1, Math.min(20, Math.round(newZ * 100) / 100));
+        });
+        setPan({ x: 0, y: 0 });
+      }
     } else {
-      // 滚轮切图（累积 delta）
+      // 滚轮切图（累积 delta，方向切换清零，阈值 100）
+      const prev = wheelAccRef.current;
       wheelAccRef.current += e.deltaY;
-      const threshold = 40;
-      if (Math.abs(wheelAccRef.current) >= threshold) {
-        const steps = Math.trunc(wheelAccRef.current / threshold);
-        wheelAccRef.current -= steps * threshold;
-        const next = Math.max(0, Math.min(photos.length - 1, previewIndex + steps));
+      if (prev !== 0 && Math.sign(wheelAccRef.current) !== Math.sign(prev)) {
+        wheelAccRef.current = e.deltaY; // 方向切换，重置
+      }
+      const navThreshold = 100;
+      if (Math.abs(wheelAccRef.current) >= navThreshold) {
+        wheelAccRef.current = 0;
+        const step = e.deltaY > 0 ? 1 : -1;
+        const next = Math.max(0, Math.min(photos.length - 1, previewIndex + step));
         setPreviewIndex(next);
       }
     }
-  }, [photos.length, setPreviewIndex]);
+  }, [photos.length, previewIndex, setPreviewIndex]);
 
   const handleFitScreen = useCallback(() => {
     setZoom(1); setRotation(0); setPan({ x: 0, y: 0 });
