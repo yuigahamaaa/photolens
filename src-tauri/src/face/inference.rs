@@ -54,7 +54,7 @@ impl FaceInference {
         let execution_provider = Self::detect_best_provider();
         log::info!("人脸识别使用加速后端: {}", execution_provider);
 
-        let det_model_path = models_dir.join("det_500m.onnx");
+        let det_model_path = models_dir.join("det_10g.onnx");
         let detection_session = Self::create_session(&det_model_path, execution_provider)
             .map_err(|e| FaceError::DetectionError(format!("加载检测模型失败: {}", e)))?;
 

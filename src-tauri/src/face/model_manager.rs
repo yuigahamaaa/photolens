@@ -21,10 +21,10 @@ pub fn get_required_models() -> Vec<ModelInfo> {
     vec![
         ModelInfo {
             name: "SCRFD 人脸检测".to_string(),
-            filename: "det_500m.onnx".to_string(),
-            sha256: "".to_string(), // 实际部署时填入
+            filename: "det_10g.onnx".to_string(),
+            sha256: "".to_string(),
             size_bytes: 0,
-            description: "轻量级高精度人脸检测模型".to_string(),
+            description: "高精度人脸检测模型 (10g)".to_string(),
         },
         ModelInfo {
             name: "ArcFace 特征提取".to_string(),
@@ -199,7 +199,7 @@ mod tests {
     #[test]
     fn test_check_models_all_exist() {
         let dir = temp_models_dir();
-        fs::write(dir.join("det_500m.onnx"), b"fake").unwrap();
+        fs::write(dir.join("det_10g.onnx"), b"fake").unwrap();
         fs::write(dir.join("w600k_r50.onnx"), b"fake").unwrap();
         let manager = ModelManager::from_custom_path(dir.clone());
         assert!(manager.check_models().is_ok());
@@ -217,7 +217,7 @@ mod tests {
     #[test]
     fn test_check_models_partial_missing() {
         let dir = temp_models_dir();
-        fs::write(dir.join("det_500m.onnx"), b"fake").unwrap();
+        fs::write(dir.join("det_10g.onnx"), b"fake").unwrap();
         let manager = ModelManager::from_custom_path(dir.clone());
         assert!(manager.check_models().is_err());
         cleanup(&dir);
@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn test_get_status_all_ready() {
         let dir = temp_models_dir();
-        fs::write(dir.join("det_500m.onnx"), b"fake").unwrap();
+        fs::write(dir.join("det_10g.onnx"), b"fake").unwrap();
         fs::write(dir.join("w600k_r50.onnx"), b"fake").unwrap();
         let manager = ModelManager::from_custom_path(dir.clone());
         let status = manager.get_status();
@@ -239,7 +239,7 @@ mod tests {
     #[test]
     fn test_get_status_partial() {
         let dir = temp_models_dir();
-        fs::write(dir.join("det_500m.onnx"), b"fake").unwrap();
+        fs::write(dir.join("det_10g.onnx"), b"fake").unwrap();
         let manager = ModelManager::from_custom_path(dir.clone());
         let status = manager.get_status();
         assert!(!status.all_ready);
@@ -281,7 +281,7 @@ mod tests {
     fn test_get_required_models() {
         let models = get_required_models();
         assert_eq!(models.len(), 2);
-        assert_eq!(models[0].filename, "det_500m.onnx");
+        assert_eq!(models[0].filename, "det_10g.onnx");
         assert_eq!(models[1].filename, "w600k_r50.onnx");
     }
 }
