@@ -80,3 +80,9 @@ pub enum FaceError {
     #[error("未知错误: {0}")]
     Unknown(String),
 }
+
+impl From<ort::Error> for FaceError {
+    fn from(err: ort::Error) -> Self {
+        FaceError::Unknown(format!("ONNX Runtime 错误: {}", err))
+    }
+}

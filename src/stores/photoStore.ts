@@ -87,6 +87,7 @@ interface PhotoState {
   toggleSelect: (id: number) => void;
   selectAll: () => void;
   clearSelection: () => void;
+  reset: () => void;
 }
 
 export const usePhotoStore = create<PhotoState>()(
@@ -123,6 +124,17 @@ export const usePhotoStore = create<PhotoState>()(
         set({ selectedIds: ids });
       },
       clearSelection: () => set({ selectedIds: new Set<number>() }),
+      reset: () => set({
+        photos: [],
+        total: 0,
+        page: 1,
+        stats: null,
+        previewIndex: 0,
+        selectedIds: new Set<number>(),
+        filterProjectId: null,
+        filterFileType: null,
+        filterMinRating: 0,
+      }),
     }),
     { name: "photoStore" }
   )

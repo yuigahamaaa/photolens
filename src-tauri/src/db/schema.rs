@@ -28,6 +28,7 @@ pub fn run_migrations(conn: &Connection) -> Result<(), Box<dyn std::error::Error
     let migrations: Vec<(i32, &str, &str)> = vec![
         (1, "init_schema", include_str!("../../migrations/001_init.sql")),
         (2, "fix_filepath_unique", include_str!("../../migrations/002_fix_filepath_unique.sql")),
+        (3, "face_indexes", include_str!("../../migrations/003_face_indexes.sql")),
     ];
 
     for (version, name, sql) in migrations {

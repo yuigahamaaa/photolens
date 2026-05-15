@@ -29,6 +29,7 @@ import {
 } from "@ant-design/icons";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAppStore } from "../../stores/appStore";
+import { usePhotoStore } from "../../stores/photoStore";
 import { colors, sidebarStyle, headerStyle, contentStyle } from "../../styles/theme";
 import { SIDEBAR_WIDTH } from "../../constants";
 
@@ -46,6 +47,7 @@ function MainLayout({ children }: MainLayoutProps) {
   const toggleSidebar = useAppStore((state) => state.toggleSidebar);
   const currentProject = useAppStore((state) => state.currentProject);
   const setCurrentProject = useAppStore((state) => state.setCurrentProject);
+  const resetPhotoStore = usePhotoStore((state) => state.reset);
 
   // 侧边栏菜单项配置
   // 每个 item 对应一个路由页面
@@ -140,7 +142,7 @@ function MainLayout({ children }: MainLayoutProps) {
             {currentProject && (
               <Tooltip title="关闭项目">
                 <LogoutOutlined
-                  onClick={() => setCurrentProject(null)}
+                  onClick={() => { resetPhotoStore(); setCurrentProject(null); }}
                   style={{ cursor: "pointer", color: "#888", fontSize: 14 }}
                 />
               </Tooltip>

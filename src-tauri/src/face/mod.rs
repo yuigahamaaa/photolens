@@ -1,12 +1,16 @@
-// 人脸识别抽象层
+// 人脸识别模块
 //
-// 设计为可插拔架构：
-// - provider.rs: 定义 FaceProvider trait（接口）
-// - local.rs: 本地 InsightFace 实现（Phase 3）
-// - cloud.rs: 云端 API 实现（Phase 6，付费功能）
-//
-// 当前为预留模块，Phase 3 实现具体逻辑
+// 架构：
+// - provider.rs: FaceProvider trait（接口定义）
+// - inference.rs: ONNX Runtime 推理引擎（检测 + 特征提取）
+// - pipeline.rs: 人脸处理管线（检测 → 聚类 → 分组）
+// - model_manager.rs: 模型文件管理
+// - local.rs: 本地实现封装
+// - cloud.rs: 云端 API 实现（Phase 6）
 
 pub mod provider;
+pub mod inference;
+pub mod pipeline;
+pub mod model_manager;
 pub mod local;
 pub mod cloud;

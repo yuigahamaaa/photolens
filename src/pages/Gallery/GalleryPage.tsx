@@ -4,13 +4,14 @@
  */
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Spin, Empty, Select, Button, Space, Dropdown, message } from "antd";
-import { FolderOpenOutlined, ExportOutlined } from "@ant-design/icons";
+import { Spin, Empty, Select, Button, Space, Dropdown, message, Modal } from "antd";
+import { FolderOpenOutlined, ExportOutlined, DeleteOutlined, ScanOutlined, LoadingOutlined } from "@ant-design/icons";
 import { invoke } from "@tauri-apps/api/core";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useAppStore } from "../../stores/appStore";
 import { photoService } from "../../services/photoService";
 import { projectService, InstalledAppInfo } from "../../services/projectService";
+import { faceService } from "../../services/faceService";
 import { colors } from "../../styles/theme";
 import { GALLERY_POLL_INTERVAL_MS, GALLERY_POLL_TIMEOUT_MS } from "../../constants";
 import { listen } from "@tauri-apps/api/event";
@@ -43,10 +44,14 @@ function GalleryPage() {
   const [rotation, setRotation] = useState(0);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [installedApps, setInstalledApps] = useState<InstalledAppInfo[]>([]);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const wheelAccRef = useRef(0);   // 滚轮切图累加器
   const zoomAccRef = useRef(0);    // 滚轮缩放累加器
+  const filmstripRef = useRef<HTMLDivElement>(null);
+  const preloadCacheRef = useRef<Map<string, string>>(new Map());
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef({ startX: 0, startY: 0, panX: 0, panY: 0 });
+  const [faceScanning, setFaceScanning] = useState(false);
 
   const photosLengthRef = useRef(photos.length);
   photosLengthRef.current = photos.length;
@@ -82,11 +87,12 @@ function GalleryPage() {
 
   useEffect(() => {
     if (currentProject) {
+      preloadCacheRef.current.clear();
       if (page !== 1) { setPage(1); return; }
       loadGallery();
       loadStats();
     }
-  }, [currentProject?.id, page, filterFileType, filterMinRating, loadGallery, loadStats, setPage]);
+  }, [currentProject?.id, page, filterFileType, filterMinRating, setPage]);
 
   useEffect(() => {
     if (!currentProject) return;
@@ -95,7 +101,7 @@ function GalleryPage() {
     }, GALLERY_POLL_INTERVAL_MS);
     const timeout = setTimeout(() => clearInterval(interval), GALLERY_POLL_TIMEOUT_MS);
     return () => { clearInterval(interval); clearTimeout(timeout); };
-  }, [currentProject?.id, loadGallery, loadStats]);
+  }, [currentProject?.id]);
 
   useEffect(() => {
     if (!currentProject) return;
@@ -121,34 +127,89 @@ function GalleryPage() {
     }
   }, [photos, previewIndex, total, setPhotos]);
 
-  const handleDelete = useCallback(async () => {
+  const handleDelete = useCallback(() => {
+    if (!photos[previewIndex]) return;
+    setDeleteModalOpen(true);
+  }, [photos, previewIndex]);
+
+  const confirmDelete = useCallback(async () => {
     const photo = photos[previewIndex];
     if (!photo) return;
+    setDeleteModalOpen(false);
     try {
       await photoService.deletePhoto(photo.id, !!photo.paired_id, false);
       loadGallery();
       loadStats();
       if (previewIndex >= photos.length - 1) setPreviewIndex(Math.max(0, photos.length - 2));
     } catch {
-      // ignore
+      message.error("删除失败");
     }
   }, [photos, previewIndex, setPreviewIndex, loadGallery, loadStats]);
 
-  // 加载原图
+  // 加载原图（优先读缓存）
   useEffect(() => {
     const photo = photos[previewIndex];
     if (!photo) { setFullImgSrc(""); return; }
+    // 缓存命中：直接使用，无需 loading
+    const cached = preloadCacheRef.current.get(photo.filepath);
+    if (cached) { setFullImgSrc(cached); setFullImgLoading(false); return; }
     let cancelled = false;
     setFullImgLoading(true);
     invoke<string>("get_image_data", { filepath: photo.filepath })
-      .then((data) => { if (!cancelled) setFullImgSrc(data); })
+      .then((data) => { if (!cancelled) { setFullImgSrc(data); preloadCacheRef.current.set(photo.filepath, data); } })
       .catch(() => { if (!cancelled) setFullImgSrc(""); })
       .finally(() => { if (!cancelled) setFullImgLoading(false); });
     return () => { cancelled = true; };
   }, [photos, previewIndex]);
 
+  // 后台预加载所有原图（gallery 加载完成后悄悄启动，不阻塞 UI）
+  useEffect(() => {
+    if (!currentProject || photos.length === 0) return;
+    let cancelled = false;
+    const cache = preloadCacheRef.current;
+
+    const loadOne = async (filepath: string) => {
+      if (cancelled || cache.has(filepath)) return;
+      try {
+        const data = await invoke<string>("get_image_data", { filepath });
+        if (!cancelled) cache.set(filepath, data);
+      } catch { /* 跳过加载失败 */ }
+    };
+
+    // 延迟 200ms 启动，确保 gallery 已渲染完成
+    const timer = setTimeout(() => {
+      (async () => {
+        // 第一优先：当前 ±3 张
+        const idx = usePhotoStore.getState().previewIndex;
+        const nearby: string[] = [];
+        for (let d = 0; d <= 3; d++) {
+          if (idx - d >= 0) nearby.push(photos[idx - d].filepath);
+          if (d > 0 && idx + d < photos.length) nearby.push(photos[idx + d].filepath);
+        }
+        for (const fp of nearby) await loadOne(fp);
+        // 第二优先：其余全部
+        for (const p of photos) await loadOne(p.filepath);
+      })();
+    }, 200);
+
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [photos, currentProject]);
+
   // 切换照片时重置变换
   useEffect(() => { setZoom(1); setRotation(0); setPan({ x: 0, y: 0 }); }, [previewIndex]);
+
+  // 胶片条自动滚动到当前选中项
+  useEffect(() => {
+    const strip = filmstripRef.current;
+    if (!strip) return;
+    const thumb = strip.children[previewIndex] as HTMLElement | undefined;
+    if (!thumb) return;
+    const stripRect = strip.getBoundingClientRect();
+    const thumbRect = thumb.getBoundingClientRect();
+    if (thumbRect.left < stripRect.left || thumbRect.right > stripRect.right) {
+      thumb.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    }
+  }, [previewIndex]);
 
   // 拖拽
   const handleMouseDown = useCallback((e: React.MouseEvent) => {
@@ -175,14 +236,15 @@ function GalleryPage() {
   const handleWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
     if (e.ctrlKey || e.metaKey) {
-      // Ctrl+滚轮：累积缩放（阈值 50，倍率 1.02）
+      // Ctrl+滚轮：累积缩放（阈值 50，倍率 1.1）
+      // deltaY < 0 = 往前滚 = 放大，deltaY > 0 = 往后滚 = 缩小
       zoomAccRef.current += e.deltaY;
       const zoomThreshold = 50;
       if (Math.abs(zoomAccRef.current) >= zoomThreshold) {
         const dir = Math.sign(zoomAccRef.current);
         zoomAccRef.current = 0;
         setZoom((z) => {
-          const newZ = dir > 0 ? z * 1.02 : z / 1.02;
+          const newZ = dir > 0 ? z / 1.1 : z * 1.1;
           return Math.max(0.1, Math.min(20, Math.round(newZ * 100) / 100));
         });
         setPan({ x: 0, y: 0 });
@@ -293,6 +355,31 @@ function GalleryPage() {
           <Button size="small" onClick={handleFitScreen}>适合</Button>
         </Space>
         <Button size="small" icon={<FolderOpenOutlined />} onClick={handleOpenDefault} disabled={!photos[previewIndex]}>打开</Button>
+        <Button size="small" icon={<DeleteOutlined />} onClick={handleDelete} disabled={!photos[previewIndex]} danger>删除</Button>
+        <Button
+          size="small"
+          icon={faceScanning ? <LoadingOutlined /> : <ScanOutlined />}
+          onClick={async () => {
+            if (!currentProject) return;
+            setFaceScanning(true);
+            try {
+              await faceService.startClassification(currentProject.id);
+              message.success("人脸分类已完成");
+            } catch (err) {
+              if (String(err).includes("取消")) {
+                message.info("已取消人脸分类");
+              } else {
+                message.error(`人脸分类失败: ${err}`);
+              }
+            } finally {
+              setFaceScanning(false);
+            }
+          }}
+          loading={faceScanning}
+          disabled={faceScanning}
+        >
+          {faceScanning ? "识别中..." : "人脸分类"}
+        </Button>
         <Dropdown
           menu={{
             items: [
@@ -353,7 +440,7 @@ function GalleryPage() {
       </div>
 
       {/* 简易胶片条 */}
-      <div style={{ height: 100, display: "flex", overflowX: "auto", gap: 4, padding: "8px 12px", background: colors.bgContent, borderTop: `1px solid ${colors.border}`, flexShrink: 0 }}>
+      <div ref={filmstripRef} style={{ height: 100, display: "flex", overflowX: "auto", gap: 4, padding: "8px 12px", background: colors.bgContent, borderTop: `1px solid ${colors.border}`, flexShrink: 0 }}>
         {photos.map((photo, i) => (
           <div
             key={photo.id}
@@ -371,6 +458,29 @@ function GalleryPage() {
           </div>
         ))}
       </div>
+
+      {/* 删除确认弹窗 */}
+      <Modal
+        title="确认删除"
+        open={deleteModalOpen}
+        onOk={confirmDelete}
+        onCancel={() => setDeleteModalOpen(false)}
+        okText="删除"
+        okType="danger"
+        cancelText="取消"
+        afterOpenChange={(open) => {
+          if (open) {
+            // 自动聚焦确认按钮，支持回车确认
+            setTimeout(() => {
+              const okBtn = document.querySelector('.ant-modal-confirm-btns .ant-btn-primary, .ant-modal-footer .ant-btn-danger');
+              if (okBtn instanceof HTMLElement) okBtn.focus();
+            }, 50);
+          }
+        }}
+      >
+        <p>确定要删除「{photos[previewIndex]?.filename}」吗？</p>
+        {photos[previewIndex]?.paired_id && <p style={{ color: colors.textMuted }}>将同时删除配对文件</p>}
+      </Modal>
     </div>
   );
 }

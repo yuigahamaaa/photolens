@@ -13,8 +13,7 @@ pub mod commands;
 pub mod core;
 pub mod db;
 pub mod cli;
-#[allow(dead_code)] // Phase 3 预留
-mod face;
+pub mod face;
 mod auth;
 #[allow(dead_code)] // 部分函数后续使用
 mod utils;
@@ -22,6 +21,7 @@ pub mod constants;
 pub mod services;
 
 use std::sync::{Arc, Mutex};
+use std::sync::atomic::AtomicBool;
 use tauri::Manager;
 
 /// 检查是否以隐藏模式启动（--hidden 参数）
@@ -73,6 +73,9 @@ pub fn run() {
             app.manage(AppState {
                 db: Arc::new(Mutex::new(conn)),
             });
+
+            // 人脸分类取消标志
+            app.manage(commands::face::FaceCancelFlag(Arc::new(AtomicBool::new(false))));
 
             log::info!("PhotoLens 启动成功，数据库路径: {:?}", db_path);
 
@@ -127,6 +130,22 @@ pub fn run() {
             commands::project::delete_project,
             commands::project::search_installed_apps,
             commands::project::list_installed_apps,
+            // 人脸识别命令
+            commands::face::start_face_classification,
+            commands::face::cancel_face_classification,
+            commands::face::list_persons,
+            commands::face::get_person_photos,
+            commands::face::rename_person,
+            commands::face::merge_persons,
+            commands::face::unmerge_person,
+            commands::face::set_person_avatar,
+            commands::face::delete_person,
+            commands::face::get_face_detection_status,
+            commands::face::get_face_settings,
+            commands::face::update_face_settings,
+            commands::face::get_model_status,
+            commands::face::clear_all_face_data,
+            commands::face::get_photo_faces,
         ])
         .run(tauri::generate_context!())
         .expect("PhotoLens 运行出错");
