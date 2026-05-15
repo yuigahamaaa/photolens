@@ -364,15 +364,24 @@ function GalleryPage() {
             setFaceScanning(true);
             try {
               await faceService.startClassification(currentProject.id);
-              message.success("人脸分类已完成");
+              // 命令已启动，后台执行中，监听完成事件
+              const unlisten = await listen("face-completed", (event: any) => {
+                const { success, message: msg } = event.payload;
+                setFaceScanning(false);
+                if (success) {
+                  message.success(msg || "人脸分类完成");
+                } else {
+                  message.error(msg || "人脸分类失败");
+                }
+                unlisten();
+              });
             } catch (err) {
+              setFaceScanning(false);
               if (String(err).includes("取消")) {
                 message.info("已取消人脸分类");
               } else {
                 message.error(`人脸分类失败: ${err}`);
               }
-            } finally {
-              setFaceScanning(false);
             }
           }}
           loading={faceScanning}

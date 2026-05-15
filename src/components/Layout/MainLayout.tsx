@@ -14,7 +14,7 @@
  * └──────────────────────────────────────┘
  */
 
-import { ReactNode } from "react";
+import { ReactNode, useEffect } from "react";
 import { Layout, Menu, Tag, Tooltip } from "antd";
 import {
   PictureOutlined,
@@ -32,6 +32,7 @@ import { useAppStore } from "../../stores/appStore";
 import { usePhotoStore } from "../../stores/photoStore";
 import { colors, sidebarStyle, headerStyle, contentStyle } from "../../styles/theme";
 import { SIDEBAR_WIDTH } from "../../constants";
+import { initFaceEventListeners } from "../../stores/faceStore";
 
 const { Sider, Content, Header } = Layout;
 
@@ -48,6 +49,11 @@ function MainLayout({ children }: MainLayoutProps) {
   const currentProject = useAppStore((state) => state.currentProject);
   const setCurrentProject = useAppStore((state) => state.setCurrentProject);
   const resetPhotoStore = usePhotoStore((state) => state.reset);
+
+  // 初始化人脸分类事件监听（全局只需一次）
+  useEffect(() => {
+    initFaceEventListeners();
+  }, []);
 
   // 侧边栏菜单项配置
   // 每个 item 对应一个路由页面
