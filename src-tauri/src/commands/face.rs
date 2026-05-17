@@ -75,12 +75,10 @@ pub async fn start_face_classification(
 
     log::info!("启动人脸分类，项目ID: {}, 阈值: {}", project_id, threshold);
 
-    // 在后台线程执行分类
+    // 在后台线程执行分类（db 是 Arc<Mutex<Connection>>，pipeline 内部按需加锁）
     tokio::task::spawn_blocking(move || {
-        let result = {
-            let conn = db.lock().unwrap();
-            pipeline::run_face_classification(
-                &conn,
+        let result = pipeline::run_face_classification(
+                &db,
                 &mut inference,
                 project_id,
                 threshold,
@@ -102,8 +100,7 @@ pub async fn start_face_classification(
                         log::warn!("发送进度事件失败: {}", e);
                     }
                 },
-            )
-        };
+            );
 
         // 发送完成事件
         match result {

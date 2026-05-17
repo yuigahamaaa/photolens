@@ -217,34 +217,52 @@ impl FaceInference {
         Ok(session)
     }
 
-    /// BGR + 均值减法预处理（SCRFD 标准）
+    /// BGR + 均值减法预处理（SCRFD 标准）- 使用 rayon 并行化
     fn preprocess_bgr_mean(&self, img: &image::RgbImage, size: u32) -> Array4<f32> {
-        let mut array = Array4::<f32>::zeros((1, 3, size as usize, size as usize));
-        for y in 0..size as usize {
-            for x in 0..size as usize {
-                let p = img.get_pixel(x as u32, y as u32);
-                // RGB -> BGR, 减均值 (104, 117, 123)
-                array[[0, 0, y, x]] = p[2] as f32 - 104.0; // B
-                array[[0, 1, y, x]] = p[1] as f32 - 117.0; // G
-                array[[0, 2, y, x]] = p[0] as f32 - 123.0; // R
-            }
-        }
-        array
+        use rayon::prelude::*;
+        let s = size as usize;
+        let raw = img.as_raw(); // 连续 RGB 数据
+        let mut data = vec![0.0f32; 3 * s * s];
+
+        // 并行处理每一行
+        data.par_chunks_mut(3 * s)
+            .enumerate()
+            .for_each(|(y, row)| {
+                for x in 0..s {
+                    let src_idx = (y * s + x) * 3;
+                    let r = raw[src_idx] as f32;
+                    let g = raw[src_idx + 1] as f32;
+                    let b = raw[src_idx + 2] as f32;
+                    // BGR 通道分离 + 减均值
+                    row[x] = b - 104.0;           // B channel
+                    row[s + x] = g - 117.0;       // G channel
+                    row[2 * s + x] = r - 123.0;   // R channel
+                }
+            });
+
+        Array4::from_shape_vec((1, 3, s, s), data).unwrap()
     }
 
-    /// 归一化预处理（ArcFace 标准）
+    /// 归一化预处理（ArcFace 标准）- 使用 rayon 并行化
     fn preprocess_embedding_norm(&self, img: &image::RgbImage) -> Array4<f32> {
-        let (w, h) = img.dimensions();
-        let mut array = Array4::<f32>::zeros((1, 3, h as usize, w as usize));
-        for y in 0..h as usize {
-            for x in 0..w as usize {
-                let p = img.get_pixel(x as u32, y as u32);
-                array[[0, 0, y, x]] = (p[0] as f32 / 127.5) - 1.0;
-                array[[0, 1, y, x]] = (p[1] as f32 / 127.5) - 1.0;
-                array[[0, 2, y, x]] = (p[2] as f32 / 127.5) - 1.0;
-            }
-        }
-        array
+        use rayon::prelude::*;
+        let w = img.width() as usize;
+        let h = img.height() as usize;
+        let raw = img.as_raw();
+        let mut data = vec![0.0f32; 3 * h * w];
+
+        data.par_chunks_mut(3 * w)
+            .enumerate()
+            .for_each(|(y, row)| {
+                for x in 0..w {
+                    let src_idx = (y * w + x) * 3;
+                    row[x] = (raw[src_idx] as f32 / 127.5) - 1.0;
+                    row[w + x] = (raw[src_idx + 1] as f32 / 127.5) - 1.0;
+                    row[2 * w + x] = (raw[src_idx + 2] as f32 / 127.5) - 1.0;
+                }
+            });
+
+        Array4::from_shape_vec((1, 3, h, w), data).unwrap()
     }
 
     fn nms(&self, dets: &[RawFaceDetection], iou_thresh: f32) -> Vec<RawFaceDetection> {
