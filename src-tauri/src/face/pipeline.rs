@@ -251,7 +251,6 @@ fn cluster_and_insert(
     threshold: f32,
 ) -> Result<usize, FaceError> {
     use super::inference::cosine_similarity;
-    use super::pipeline; // for embedding_to_blob
 
     let tx = conn.unchecked_transaction()
         .map_err(|e| FaceError::Unknown(format!("事务失败: {}", e)))?;
