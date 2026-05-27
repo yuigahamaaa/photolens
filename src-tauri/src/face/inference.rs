@@ -13,17 +13,23 @@ use super::provider::{BBox, FaceDetection, FaceError};
 /// 硬件加速后端
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ExecutionProvider {
-    Cuda, TensorRt, DirectML, CoreMl, Cpu,
+    DirectMlNpu,   // AMD NPU (XDNA) via DirectML
+    DirectMlGpu,   // AMD/Intel GPU via DirectML
+    Cuda,           // NVIDIA GPU
+    TensorRt,       // NVIDIA GPU (optimized)
+    CoreMl,         // Apple Silicon
+    Cpu,            // CPU 多线程
 }
 
 impl std::fmt::Display for ExecutionProvider {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::DirectMlNpu => write!(f, "DirectML NPU (AMD XDNA)"),
+            Self::DirectMlGpu => write!(f, "DirectML GPU (AMD Radeon)"),
             Self::Cuda => write!(f, "CUDA (NVIDIA GPU)"),
             Self::TensorRt => write!(f, "TensorRT (NVIDIA GPU)"),
-            Self::DirectML => write!(f, "DirectML (Windows GPU/NPU)"),
             Self::CoreMl => write!(f, "CoreML (Apple Silicon)"),
-            Self::Cpu => write!(f, "CPU (多线程 SIMD)"),
+            Self::Cpu => write!(f, "CPU (16 线程 SIMD)"),
         }
     }
 }
@@ -200,7 +206,7 @@ impl FaceInference {
     // ===== 内部方法 =====
 
     fn detect_best_provider() -> ExecutionProvider {
-        #[cfg(target_os = "windows")] { return ExecutionProvider::DirectML; }
+        #[cfg(target_os = "windows")] { return ExecutionProvider::DirectMlNpu; }
         #[cfg(target_os = "macos")] { return ExecutionProvider::CoreMl; }
         #[cfg(target_os = "linux")] { return ExecutionProvider::Cpu; }
         #[allow(unreachable_code)]
@@ -211,9 +217,70 @@ impl FaceInference {
         if !model_path.exists() {
             return Err(ort::Error::new(format!("模型文件不存在: {}", model_path.display())));
         }
-        let num_threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
-        let session = Session::builder()?.with_intra_threads(num_threads)?.commit_from_file(model_path)?;
-        log::info!("模型加载: {}", model_path.display());
+        let num_threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(16);
+
+        let session = Self::try_build_session(model_path, num_threads)
+            .map_err(|e| ort::Error::new(format!("所有执行提供程序都失败: {}", e)))?;
+
+        Ok(session)
+    }
+
+    fn try_build_session(model_path: &Path, num_threads: usize) -> Result<Session, String> {
+        use ort::ep;
+
+        // 尝试 1: DirectML NPU（AMD XDNA）
+        log::info!("尝试 DirectML NPU 加速...");
+        let result = Session::builder()
+            .map_err(|e| e.to_string())?
+            .with_execution_providers([
+                ep::DirectML::default()
+                    .with_device_filter(ep::directml::DeviceFilter::Npu)
+                    .with_performance_preference(ep::directml::PerformancePreference::HighPerformance)
+                    .build()
+            ])
+            .map_err(|e| e.to_string())?
+            .with_intra_threads(num_threads)
+            .map_err(|e| e.to_string())?
+            .commit_from_file(model_path);
+        match result {
+            Ok(session) => {
+                log::info!("✓ 使用 DirectML NPU 加速");
+                return Ok(session);
+            }
+            Err(e) => log::warn!("DirectML NPU 不可用: {}", e),
+        }
+
+        // 尝试 2: DirectML GPU（AMD Radeon 780M）
+        log::info!("尝试 DirectML GPU 加速...");
+        let result = Session::builder()
+            .map_err(|e| e.to_string())?
+            .with_execution_providers([
+                ep::DirectML::default()
+                    .with_device_filter(ep::directml::DeviceFilter::Gpu)
+                    .with_performance_preference(ep::directml::PerformancePreference::HighPerformance)
+                    .build()
+            ])
+            .map_err(|e| e.to_string())?
+            .with_intra_threads(num_threads)
+            .map_err(|e| e.to_string())?
+            .commit_from_file(model_path);
+        match result {
+            Ok(session) => {
+                log::info!("✓ 使用 DirectML GPU 加速");
+                return Ok(session);
+            }
+            Err(e) => log::warn!("DirectML GPU 不可用: {}", e),
+        }
+
+        // 尝试 3: CPU（多线程）
+        log::info!("回退到 CPU 模式 ({} 线程)...", num_threads);
+        let session = Session::builder()
+            .map_err(|e| e.to_string())?
+            .with_intra_threads(num_threads)
+            .map_err(|e| e.to_string())?
+            .commit_from_file(model_path)
+            .map_err(|e| e.to_string())?;
+        log::info!("✓ 使用 CPU 加速 ({} 线程)", num_threads);
         Ok(session)
     }
 
