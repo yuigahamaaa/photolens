@@ -75,6 +75,8 @@ pub fn run_face_classification(
     let mut total_faces = 0usize;
     let mut skipped_paired = 0usize;
     let mut new_faces: Vec<FaceRecord> = Vec::new();
+    let mut accumulated_person_count = 0usize;
+    const BATCH_FLUSH_SIZE: usize = 50; // 每处理 50 张照片刷一次 DB
 
     // ===== 阶段 1：处理 JPG（推理，无锁） =====
     on_progress(&FaceProgress {
@@ -89,6 +91,12 @@ pub fn run_face_classification(
 
     for (i, photo) in jpg_photos.iter().enumerate() {
         if cancel_flag.load(Ordering::Relaxed) {
+            // 取消前先刷盘
+            if !new_faces.is_empty() {
+                let conn = db.lock().map_err(|e| FaceError::Unknown(format!("锁失败: {}", e)))?;
+                accumulated_person_count += cluster_and_insert(&conn, &new_faces, match_threshold)?;
+                new_faces.clear();
+            }
             return Err(FaceError::DetectionError("用户取消".to_string()));
         }
 
@@ -123,6 +131,13 @@ pub fn run_face_classification(
             Err(e) => {
                 log::warn!("检测JPG失败 {}: {}", photo.filepath, e);
             }
+        }
+
+        // 定期刷盘，释放内存
+        if new_faces.len() >= BATCH_FLUSH_SIZE {
+            let conn = db.lock().map_err(|e| FaceError::Unknown(format!("锁失败: {}", e)))?;
+            accumulated_person_count += cluster_and_insert(&conn, &new_faces, match_threshold)?;
+            new_faces.clear();
         }
     }
 
@@ -189,6 +204,11 @@ pub fn run_face_classification(
 
     for (i, photo) in standalone_raws.iter().enumerate() {
         if cancel_flag.load(Ordering::Relaxed) {
+            if !new_faces.is_empty() {
+                let conn = db.lock().map_err(|e| FaceError::Unknown(format!("锁失败: {}", e)))?;
+                accumulated_person_count += cluster_and_insert(&conn, &new_faces, match_threshold)?;
+                new_faces.clear();
+            }
             return Err(FaceError::DetectionError("用户取消".to_string()));
         }
 
@@ -227,30 +247,42 @@ pub fn run_face_classification(
             }
             Err(e) => log::warn!("检测RAW失败 {}: {}", photo.filepath, e),
         }
+
+        // 定期刷盘
+        if new_faces.len() >= BATCH_FLUSH_SIZE {
+            let conn = db.lock().map_err(|e| FaceError::Unknown(format!("锁失败: {}", e)))?;
+            accumulated_person_count += cluster_and_insert(&conn, &new_faces, match_threshold)?;
+            new_faces.clear();
+        }
     }
 
-    // ===== 阶段 4：聚类 + 写入数据库（短锁，一次性写入） =====
-    on_progress(&FaceProgress {
-        phase: "写入数据库".to_string(), current: 0, total: new_faces.len(), current_file: String::new(),
-    });
+    // ===== 阶段 4：刷入剩余人脸到数据库 =====
+    if !new_faces.is_empty() {
+        on_progress(&FaceProgress {
+            phase: "写入数据库".to_string(), current: 0, total: new_faces.len(), current_file: String::new(),
+        });
 
-    let persons_found = {
         let conn = db.lock().map_err(|e| FaceError::Unknown(format!("锁失败: {}", e)))?;
-        cluster_and_insert(&conn, &new_faces, match_threshold)?
-    };
+        accumulated_person_count += cluster_and_insert(&conn, &new_faces, match_threshold)?;
+        new_faces.clear();
+    }
 
     Ok(FaceClassificationResult {
-        total_photos, processed_photos, total_faces, persons_found, skipped_paired,
+        total_photos, processed_photos, total_faces, persons_found: accumulated_person_count, skipped_paired,
     })
 }
 
 /// 聚类 + 批量写入（在锁内调用）
+///
+/// 改进：
+/// - 使用 dot_similarity_normalized（embedding 已 L2 归一化，直接内积即可）
+/// - 匹配成功后动态更新 person embedding（增量加权平均，使质心越来越准）
 fn cluster_and_insert(
     conn: &Connection,
     new_faces: &[FaceRecord],
     threshold: f32,
 ) -> Result<usize, FaceError> {
-    use super::inference::cosine_similarity;
+    use super::inference::dot_similarity_normalized;
 
     let tx = conn.unchecked_transaction()
         .map_err(|e| FaceError::Unknown(format!("事务失败: {}", e)))?;
@@ -260,9 +292,13 @@ fn cluster_and_insert(
     // 获取已有 person 的 embedding（缓存）
     let existing_persons = load_person_embeddings(&tx)?;
 
+    // 收集需要更新 embedding 的 person 及其新增向量
+    // key: person_id, value: (当前 embedding, 匹配到的新人脸数)
+    let mut embedding_updates: std::collections::HashMap<i64, (Vec<f32>, usize)> =
+        std::collections::HashMap::new();
+
     for face in new_faces {
         if face.embedding.is_empty() {
-            // 无 embedding，直接插入
             tx.execute(
                 "INSERT INTO faces (photo_id, bbox_x, bbox_y, bbox_w, bbox_h, confidence) VALUES (?1,?2,?3,?4,?5,?6)",
                 rusqlite::params![face.photo_id, face.bbox_x, face.bbox_y, face.bbox_w, face.bbox_h, face.confidence],
@@ -270,22 +306,31 @@ fn cluster_and_insert(
             continue;
         }
 
-        // 查找最相似的 person
+        // 查找最相似的 person（用内积，因为 embedding 已 L2 归一化）
         let mut best_id: Option<i64> = None;
         let mut best_sim = threshold;
 
         for (pid, pvec) in &existing_persons {
-            let sim = cosine_similarity(&face.embedding, pvec);
+            let sim = dot_similarity_normalized(&face.embedding, pvec);
             if sim > best_sim {
                 best_sim = sim;
                 best_id = Some(*pid);
+            }
+        }
+        // 也和已更新的 embedding 比较
+        for (pid, (updated_vec, count)) in &embedding_updates {
+            if *count > 0 {
+                let sim = dot_similarity_normalized(&face.embedding, updated_vec);
+                if sim > best_sim {
+                    best_sim = sim;
+                    best_id = Some(*pid);
+                }
             }
         }
 
         let person_id = match best_id {
             Some(pid) => pid,
             None => {
-                // 创建新 person
                 let name = format!("人物{}", person_count + 1);
                 let blob = embedding_to_blob(&face.embedding);
                 tx.execute(
@@ -298,6 +343,25 @@ fn cluster_and_insert(
             }
         };
 
+        // 记录 embedding 更新（增量加权平均）
+        let entry = embedding_updates.entry(person_id).or_insert_with(|| {
+            // 从已有 persons 或新创建的 person 获取初始 embedding
+            existing_persons
+                .iter()
+                .find(|(pid, _)| *pid == person_id)
+                .map(|(_, v)| (v.clone(), 0usize))
+                .unwrap_or_else(|| (face.embedding.clone(), 0usize))
+        });
+        let n = entry.1;
+        let weight = 1.0 / (n as f32 + 1.0);
+        for i in 0..entry.0.len().min(face.embedding.len()) {
+            entry.0[i] = entry.0[i] * (1.0 - weight) + face.embedding[i] * weight;
+        }
+        // 重新 L2 归一化
+        let norm: f32 = entry.0.iter().map(|x| x * x).sum::<f32>().sqrt();
+        if norm > 0.0 { for x in &mut entry.0 { *x /= norm; } }
+        entry.1 = n + 1;
+
         // 插入 face 记录
         let emb_blob = embedding_to_blob(&face.embedding);
         tx.execute(
@@ -305,6 +369,17 @@ fn cluster_and_insert(
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             rusqlite::params![face.photo_id, person_id, face.bbox_x, face.bbox_y, face.bbox_w, face.bbox_h, face.confidence, emb_blob],
         ).map_err(|e| FaceError::Unknown(format!("插入face失败: {}", e)))?;
+    }
+
+    // 批量更新 person embedding（质心更新）
+    for (pid, (updated_vec, count)) in &embedding_updates {
+        if *count > 0 {
+            let blob = embedding_to_blob(updated_vec);
+            tx.execute(
+                "UPDATE persons SET face_embedding = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = ?2",
+                rusqlite::params![blob, pid],
+            ).map_err(|e| FaceError::Unknown(format!("更新embedding失败: {}", e)))?;
+        }
     }
 
     // 更新 person 的 photo_count
@@ -383,14 +458,26 @@ fn classify_photos(photos: &[PhotoInfo]) -> (Vec<&PhotoInfo>, Vec<&PhotoInfo>, V
 }
 
 fn get_processed_photo_ids(conn: &Connection, ids: &[i64]) -> Result<std::collections::HashSet<i64>, FaceError> {
+    if ids.is_empty() {
+        return Ok(std::collections::HashSet::new());
+    }
     let mut set = std::collections::HashSet::new();
-    for &id in ids {
-        let count: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM faces WHERE photo_id = ?1",
-            rusqlite::params![id],
-            |row| row.get(0),
-        ).map_err(|e| FaceError::Unknown(format!("查询失败: {}", e)))?;
-        if count > 0 { set.insert(id); }
+    // 批量查询，每批 999 个（SQLite 参数上限）
+    for chunk in ids.chunks(999) {
+        let placeholders: Vec<String> = chunk.iter().enumerate().map(|(i, _)| format!("?{}", i + 1)).collect();
+        let sql = format!(
+            "SELECT DISTINCT photo_id FROM faces WHERE photo_id IN ({})",
+            placeholders.join(",")
+        );
+        let mut stmt = conn.prepare(&sql)
+            .map_err(|e| FaceError::Unknown(format!("查询失败: {}", e)))?;
+        let params: Vec<Box<dyn rusqlite::types::ToSql>> = chunk.iter().map(|&id| Box::new(id) as Box<dyn rusqlite::types::ToSql>).collect();
+        let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
+        let rows = stmt.query_map(param_refs.as_slice(), |row| row.get::<_, i64>(0))
+            .map_err(|e| FaceError::Unknown(format!("查询失败: {}", e)))?;
+        for row in rows {
+            if let Ok(id) = row { set.insert(id); }
+        }
     }
     Ok(set)
 }

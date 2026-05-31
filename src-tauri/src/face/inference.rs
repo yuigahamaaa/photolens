@@ -101,7 +101,8 @@ impl FaceInference {
         // strides: 8, 16, 32; 每个位置 2 个 anchor
         let strides = [8usize, 16, 32];
         let anchors_per_pos = 2usize;
-        let conf_threshold = 0.3f32;
+        let conf_threshold = 0.35f32;
+        let min_face_size = 10u32;
 
         let mut all_detections = Vec::new();
 
@@ -136,10 +137,22 @@ impl FaceInference {
                     let dx2 = bboxes[off + 2];
                     let dy2 = bboxes[off + 3];
 
-                    let x1 = ((cx - dx1 * stride as f32) * scale_x).max(0.0) as u32;
-                    let y1 = ((cy - dy1 * stride as f32) * scale_y).max(0.0) as u32;
-                    let x2 = ((cx + dx2 * stride as f32) * scale_x).min(orig_w as f32) as u32;
-                    let y2 = ((cy + dy2 * stride as f32) * scale_y).min(orig_h as f32) as u32;
+                    // 在 640x640 坐标系下计算 bbox
+                    let bx1 = (cx - dx1 * stride as f32).max(0.0);
+                    let by1 = (cy - dy1 * stride as f32).max(0.0);
+                    let bx2 = (cx + dx2 * stride as f32).min(input_size as f32);
+                    let by2 = (cy + dy2 * stride as f32).min(input_size as f32);
+
+                    // 过滤太小的检测（在 640 坐标系下判断）
+                    let face_w_640 = bx2 - bx1;
+                    let face_h_640 = by2 - by1;
+                    if face_w_640 < min_face_size as f32 || face_h_640 < min_face_size as f32 { continue; }
+
+                    // 映射回原图坐标
+                    let x1 = (bx1 * scale_x) as u32;
+                    let y1 = (by1 * scale_y) as u32;
+                    let x2 = (bx2 * scale_x).min(orig_w as f32) as u32;
+                    let y2 = (by2 * scale_y).min(orig_h as f32) as u32;
 
                     let koff = idx * 10;
                     let mut keypoints = [[0.0f32; 2]; 5];
@@ -188,19 +201,137 @@ impl FaceInference {
         Ok(embedding)
     }
 
-    /// 检测 + 提取一步完成
+    /// 检测 + 提取一步完成（共享已加载的图片，避免重复 IO）
     pub fn detect_and_embed(&mut self, image_path: &str) -> Result<Vec<FaceDetection>, FaceError> {
-        let raw_faces = self.detect_faces(image_path)?;
+        let img = image::open(image_path)
+            .map_err(|e| FaceError::ImageLoadError(format!("{}: {}", image_path, e)))?;
+        let rgb = img.to_rgb8();
+        let (orig_w, orig_h) = rgb.dimensions();
+
+        let input_size = 640u32;
+        let resized = image::imageops::resize(&rgb, input_size, input_size, image::imageops::FilterType::Triangle);
+        let scale_x = orig_w as f32 / input_size as f32;
+        let scale_y = orig_h as f32 / input_size as f32;
+
+        let input_tensor = self.preprocess_bgr_mean(&resized, input_size);
+
+        let outputs = self.detection_session
+            .run(ort::inputs![TensorRef::from_array_view(&input_tensor)?])
+            .map_err(|e| FaceError::DetectionError(format!("推理失败: {}", e)))?;
+
+        let mut out_data: Vec<(Vec<usize>, Vec<f32>)> = Vec::new();
+        for i in 0..9 {
+            let (shape, data) = outputs[i].try_extract_tensor::<f32>()
+                .map_err(|e| FaceError::DetectionError(format!("提取输出{}失败: {}", i, e)))?;
+            let dims: Vec<usize> = shape.iter().map(|&d| d as usize).collect();
+            out_data.push((dims, data.to_vec()));
+        }
+        drop(outputs);
+
+        let strides = [8usize, 16, 32];
+        let anchors_per_pos = 2usize;
+        let conf_threshold = 0.35f32;
+        let min_face_size = 10u32;
+
+        let mut all_detections = Vec::new();
+
+        for si in 0..3 {
+            let stride = strides[si];
+            let scores = &out_data[si].1;
+            let bboxes = &out_data[si + 3].1;
+            let kps = &out_data[si + 6].1;
+
+            let feat_h = input_size as usize / stride;
+            let feat_w = input_size as usize / stride;
+            let num_positions = feat_h * feat_w;
+
+            for pos in 0..num_positions {
+                let gy = pos / feat_w;
+                let gx = pos % feat_w;
+                let cx = (gx as f32 + 0.5) * stride as f32;
+                let cy = (gy as f32 + 0.5) * stride as f32;
+
+                for a in 0..anchors_per_pos {
+                    let idx = pos * anchors_per_pos + a;
+                    if idx >= scores.len() { break; }
+
+                    let score = scores[idx];
+                    if score < conf_threshold { continue; }
+
+                    let off = idx * 4;
+                    if off + 4 > bboxes.len() { break; }
+                    let dx1 = bboxes[off];
+                    let dy1 = bboxes[off + 1];
+                    let dx2 = bboxes[off + 2];
+                    let dy2 = bboxes[off + 3];
+
+                    let x1 = ((cx - dx1 * stride as f32) * scale_x).max(0.0) as u32;
+                    let y1 = ((cy - dy1 * stride as f32) * scale_y).max(0.0) as u32;
+                    let x2 = ((cx + dx2 * stride as f32) * scale_x).min(orig_w as f32) as u32;
+                    let y2 = ((cy + dy2 * stride as f32) * scale_y).min(orig_h as f32) as u32;
+
+                    let face_w = x2.saturating_sub(x1);
+                    let face_h = y2.saturating_sub(y1);
+                    let scaled_min = (min_face_size as f32 * scale_x) as u32;
+                    if face_w < scaled_min || face_h < scaled_min { continue; }
+
+                    let koff = idx * 10;
+                    let mut keypoints = [[0.0f32; 2]; 5];
+                    if koff + 10 <= kps.len() {
+                        for k in 0..5 {
+                            keypoints[k][0] = (cx + kps[koff + k * 2] * stride as f32) * scale_x;
+                            keypoints[k][1] = (cy + kps[koff + k * 2 + 1] * stride as f32) * scale_y;
+                        }
+                    }
+
+                    all_detections.push(RawFaceDetection {
+                        bbox: BBox { x: x1, y: y1, width: x2.saturating_sub(x1), height: y2.saturating_sub(y1) },
+                        confidence: score,
+                        keypoints,
+                    });
+                }
+            }
+        }
+
+        let raw_faces = self.nms(&all_detections, 0.4);
+        log::info!("检测到 {} 张人脸 (原始 {} 个候选)", raw_faces.len(), all_detections.len());
+
+        // 人脸质量评估 + 提取 embedding
         let mut results = Vec::with_capacity(raw_faces.len());
         for face in &raw_faces {
-            let embedding = self.extract_embedding(image_path, face)?;
+            let quality = self.assess_face_quality(&rgb, face);
+            if quality < 0.3 {
+                log::debug!("跳过低质量人脸 (quality={:.2}, conf={:.2})", quality, face.confidence);
+                continue;
+            }
+            let embedding = self.extract_embedding_from_image(&rgb, face)?;
             results.push(FaceDetection {
                 bbox: face.bbox.clone(),
                 confidence: face.confidence,
                 embedding: Some(embedding),
             });
         }
+        log::info!("通过质量评估: {}/{} 张人脸", results.len(), raw_faces.len());
         Ok(results)
+    }
+
+    /// 从已加载的图片提取特征向量（避免重复 IO）
+    fn extract_embedding_from_image(&mut self, rgb: &image::RgbImage, face: &RawFaceDetection) -> Result<Vec<f32>, FaceError> {
+        let aligned = self.align_face(rgb, &face.keypoints, 112)?;
+        let input_tensor = self.preprocess_embedding_norm(&aligned);
+
+        let outputs = self.embedding_session
+            .run(ort::inputs![TensorRef::from_array_view(&input_tensor)?])
+            .map_err(|e| FaceError::EmbeddingError(format!("推理失败: {}", e)))?;
+
+        let (_shape, data) = outputs[0].try_extract_tensor::<f32>()
+            .map_err(|e| FaceError::EmbeddingError(format!("提取输出失败: {}", e)))?;
+        let mut embedding: Vec<f32> = data.to_vec();
+        drop(outputs);
+
+        let norm: f32 = embedding.iter().map(|x| x * x).sum::<f32>().sqrt();
+        if norm > 0.0 { for x in &mut embedding { *x /= norm; } }
+        Ok(embedding)
     }
 
     // ===== 内部方法 =====
@@ -360,6 +491,34 @@ impl FaceInference {
             .map_err(|e| FaceError::DetectionError(format!("仿射变换失败: {}", e)))?;
         Ok(apply_affine_transform(img, &transform, size, size))
     }
+
+    /// 人脸质量评估（0.0 ~ 1.0）
+    ///
+    /// 综合考虑：
+    /// - 人脸区域大小（越大越清晰）
+    /// - 检测置信度
+    /// - 关键点对称性（左右眼距离鼻子的距离比）
+    fn assess_face_quality(&self, img: &image::RgbImage, face: &RawFaceDetection) -> f32 {
+        let (iw, ih) = img.dimensions();
+        let area_ratio = (face.bbox.width as f32 * face.bbox.height as f32) / (iw as f32 * ih as f32);
+        let size_score = (area_ratio * 100.0).min(1.0);
+
+        let conf_score = face.confidence;
+
+        let left_eye = &face.keypoints[0];
+        let right_eye = &face.keypoints[1];
+        let nose = &face.keypoints[2];
+        let d_left = ((left_eye[0] - nose[0]).powi(2) + (left_eye[1] - nose[1]).powi(2)).sqrt();
+        let d_right = ((right_eye[0] - nose[0]).powi(2) + (right_eye[1] - nose[1]).powi(2)).sqrt();
+        let symmetry = if d_left.max(d_right) > 0.0 {
+            1.0 - (d_left - d_right).abs() / d_left.max(d_right).max(1.0)
+        } else {
+            0.5
+        };
+
+        // 加权：大小 40% + 置信度 40% + 对称性 20%
+        size_score * 0.4 + conf_score * 0.4 + symmetry * 0.2
+    }
 }
 
 pub fn calculate_iou(a: &BBox, b: &BBox) -> f32 {
@@ -421,12 +580,51 @@ fn bilerp(v00: u8, v10: u8, v01: u8, v11: u8, fx: f32, fy: f32) -> u8 {
      v01 as f32 * (1.0 - fx) * fy + v11 as f32 * fx * fy).clamp(0.0, 255.0) as u8
 }
 
+/// 余弦相似度（已 L2 归一化时等价于内积）
 pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     if a.len() != b.len() || a.is_empty() { return 0.0; }
-    let dot: f32 = a.iter().zip(b.iter()).map(|(x, y)| x * y).sum();
-    let na: f32 = a.iter().map(|x| x * x).sum::<f32>().sqrt();
-    let nb: f32 = b.iter().map(|x| x * x).sum::<f32>().sqrt();
-    if na == 0.0 || nb == 0.0 { 0.0 } else { dot / (na * nb) }
+    // 分块处理，帮助编译器自动向量化（SIMD）
+    let mut dot = 0.0f32;
+    let mut na = 0.0f32;
+    let mut nb = 0.0f32;
+    let chunks = a.len() / 8;
+    for i in 0..chunks {
+        let base = i * 8;
+        for j in 0..8 {
+            let ai = a[base + j];
+            let bi = b[base + j];
+            dot += ai * bi;
+            na += ai * ai;
+            nb += bi * bi;
+        }
+    }
+    for i in (chunks * 8)..a.len() {
+        let ai = a[i];
+        let bi = b[i];
+        dot += ai * bi;
+        na += ai * ai;
+        nb += bi * bi;
+    }
+    let denom = na.sqrt() * nb.sqrt();
+    if denom == 0.0 { 0.0 } else { dot / denom }
+}
+
+/// 快速内积相似度（仅适用于已 L2 归一化的向量）
+/// 避免重复计算 norm，比 cosine_similarity 快约 2x
+pub fn dot_similarity_normalized(a: &[f32], b: &[f32]) -> f32 {
+    if a.len() != b.len() || a.is_empty() { return 0.0; }
+    let mut dot = 0.0f32;
+    let chunks = a.len() / 8;
+    for i in 0..chunks {
+        let base = i * 8;
+        for j in 0..8 {
+            dot += a[base + j] * b[base + j];
+        }
+    }
+    for i in (chunks * 8)..a.len() {
+        dot += a[i] * b[i];
+    }
+    dot
 }
 
 #[cfg(test)]
@@ -473,5 +671,30 @@ mod tests {
         let t = std::time::Instant::now();
         for _ in 0..1_000_000 { let _ = calculate_iou(&a, &b); }
         assert!(t.elapsed().as_millis() < 500);
+    }
+
+    #[test]
+    fn test_dot_similarity_normalized() {
+        // 已 L2 归一化的单位向量
+        let a = vec![1.0, 0.0, 0.0];
+        assert!((dot_similarity_normalized(&a, &a) - 1.0).abs() < 1e-6);
+        let b = vec![0.0, 1.0, 0.0];
+        assert!(dot_similarity_normalized(&a, &b).abs() < 1e-6);
+
+        // 512 维随机向量（归一化后内积应等于余弦相似度）
+        let v: Vec<f32> = (0..512).map(|i| ((i as f32 * 0.7).sin())).collect();
+        let norm: f32 = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+        let vn: Vec<f32> = v.iter().map(|x| x / norm).collect();
+        let dot = dot_similarity_normalized(&vn, &vn);
+        assert!((dot - 1.0).abs() < 1e-4, "dot={}, expected ~1.0", dot);
+    }
+
+    #[test]
+    fn test_dot_similarity_performance() {
+        let a: Vec<f32> = (0..512).map(|i| i as f32 / 512.0).collect();
+        let b: Vec<f32> = (0..512).map(|i| (i + 1) as f32 / 512.0).collect();
+        let t = std::time::Instant::now();
+        for _ in 0..100_000 { let _ = dot_similarity_normalized(&a, &b); }
+        assert!(t.elapsed().as_millis() < 5000);
     }
 }
