@@ -5,18 +5,20 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Spin, Empty, Select, Button, Space, Dropdown, message, Modal } from "antd";
-import { FolderOpenOutlined, ExportOutlined, DeleteOutlined, ScanOutlined, LoadingOutlined } from "@ant-design/icons";
+import { FolderOpenOutlined, ExportOutlined, DeleteOutlined, ScanOutlined, LoadingOutlined, BranchesOutlined } from "@ant-design/icons";
 import { invoke } from "@tauri-apps/api/core";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useAppStore } from "../../stores/appStore";
 import { photoService } from "../../services/photoService";
 import { projectService, InstalledAppInfo } from "../../services/projectService";
 import { faceService } from "../../services/faceService";
+import { versionService } from "../../services/versionService";
 import { colors } from "../../styles/theme";
 import { GALLERY_POLL_INTERVAL_MS, GALLERY_POLL_TIMEOUT_MS } from "../../constants";
 import { listen } from "@tauri-apps/api/event";
 import StatsBar from "./components/StatsBar";
 import StarRating from "./components/StarRating";
+import VersionPanel from "./components/VersionPanel";
 
 function GalleryPage() {
   const currentProject = useAppStore((s) => s.currentProject);
@@ -52,6 +54,7 @@ function GalleryPage() {
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef({ startX: 0, startY: 0, panX: 0, panY: 0 });
   const [faceScanning, setFaceScanning] = useState(false);
+  const [versionPanelVisible, setVersionPanelVisible] = useState(false);
 
   const photosLengthRef = useRef(photos.length);
   photosLengthRef.current = photos.length;
@@ -299,12 +302,23 @@ function GalleryPage() {
     try { await projectService.openWith(photo.filepath); } catch { message.error("打开失败"); }
   }, [photos, previewIndex]);
 
-  // 用指定软件打开
+  // 用指定软件打开（同时自动启动版本链监听）
   const handleOpenWith = useCallback(async (appName: string) => {
     const photo = photos[previewIndex];
     if (!photo) return;
-    try { await projectService.openWith(photo.filepath, appName || undefined); } catch { message.error("打开失败"); }
-  }, [photos, previewIndex]);
+    try {
+      await projectService.openWith(photo.filepath, appName || undefined);
+      // 自动启动导出目录监听（如果尚未启动）
+      if (currentProject) {
+        try {
+          const status = await versionService.getWatcherStatus();
+          if (!status.running) {
+            await versionService.startWatcher(currentProject.id);
+          }
+        } catch { /* 监听启动失败不影响打开 */ }
+      }
+    } catch { message.error("打开失败"); }
+  }, [photos, previewIndex, currentProject]);
 
   // 键盘快捷键
   useEffect(() => {
@@ -330,8 +344,7 @@ function GalleryPage() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", background: colors.bgPage, overflow: "hidden" }}>
-      {/* 工具栏 */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 16px", background: colors.bgContent, borderBottom: `1px solid ${colors.border}`, flexShrink: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 14px", background: colors.bgContent, borderBottom: `1px solid ${colors.border}`, flexShrink: 0 }}>
         {stats && <StatsBar stats={stats} compact />}
         <div style={{ flex: 1 }} />
         <Select
@@ -404,12 +417,28 @@ function GalleryPage() {
         >
           <Button size="small" icon={<ExportOutlined />}>用其他软件打开</Button>
         </Dropdown>
+        <Button
+          size="small"
+          icon={<BranchesOutlined />}
+          onClick={() => setVersionPanelVisible((v) => !v)}
+          type={versionPanelVisible ? "primary" : "default"}
+        >
+          版本链
+        </Button>
         <span style={{ color: colors.textSecondary, fontSize: 12 }}>
           {photos.length > 0 ? `${previewIndex + 1} / ${photos.length}` : "无照片"}
           {zoom !== 1 && <span style={{ marginLeft: 8 }}>{Math.round(zoom * 100)}%</span>}
           {rotation > 0 && <span style={{ marginLeft: 4 }}>{rotation}°</span>}
         </span>
       </div>
+
+      {/* 版本链面板 */}
+      <VersionPanel
+        photoId={photos[previewIndex]?.id ?? null}
+        photoFilename={photos[previewIndex]?.filename}
+        projectId={currentProject?.id ?? null}
+        visible={versionPanelVisible}
+      />
 
       {/* 大图预览区 */}
       <div
@@ -448,15 +477,17 @@ function GalleryPage() {
         )}
       </div>
 
-      {/* 简易胶片条 */}
-      <div ref={filmstripRef} style={{ height: 100, display: "flex", overflowX: "auto", gap: 4, padding: "8px 12px", background: colors.bgContent, borderTop: `1px solid ${colors.border}`, flexShrink: 0 }}>
+      <div ref={filmstripRef} style={{ height: 88, display: "flex", overflowX: "auto", gap: 3, padding: "6px 12px", background: colors.bgContent, borderTop: `1px solid ${colors.border}`, flexShrink: 0 }}>
         {photos.map((photo, i) => (
           <div
             key={photo.id}
             onClick={() => setPreviewIndex(i)}
             style={{
-              width: 80, height: 80, flexShrink: 0, borderRadius: 4, overflow: "hidden",
-              cursor: "pointer", border: i === previewIndex ? `2px solid ${colors.primary}` : "2px solid transparent",
+              width: 72, height: 72, flexShrink: 0, borderRadius: 6, overflow: "hidden",
+              cursor: "pointer",
+              border: i === previewIndex ? `2px solid ${colors.primary}` : "2px solid transparent",
+              opacity: i === previewIndex ? 1 : 0.6,
+              transition: "all 0.2s ease",
             }}
           >
             {photo.thumbnail_data ? (

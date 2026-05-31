@@ -1,86 +1,83 @@
 /**
- * PhotoLens 主题常量
+ * PhotoLens — "Ink & Light" Darkroom Theme
  *
- * 集中管理所有颜色和常用样式，避免硬编码散落在各组件中。
- * 后续支持多主题时，只需在此文件扩展即可。
+ * Deep ink-black backgrounds with warm amber accents.
+ * Inspired by the photographic darkroom process.
  */
 
-// ─── 基础色板 ───
 export const colors = {
-  // 背景层级（从深到浅）
-  bgPage: "#0f0f23",
-  bgContent: "#16162a",
-  bgCard: "#1e1e36",
-  bgThumbnail: "#12122a",
+  bgPage: "#0a0a0c",
+  bgContent: "#111114",
+  bgCard: "#161619",
+  bgThumbnail: "#0d0d10",
 
-  // 侧边栏
-  bgSidebarStart: "#0f0f23",
-  bgSidebarEnd: "#1a1a2e",
-  bgHeader: "#1a1a2e",
+  bgSidebarStart: "#0c0c0f",
+  bgSidebarEnd: "#0a0a0c",
+  bgHeader: "#111114",
 
-  // 边框
-  border: "#2a2a3e",
-  borderCard: "#2a2a4a",
+  border: "#1f1f24",
+  borderCard: "#222228",
 
-  // 主题色
-  primary: "#ff6b9d",
-  primaryDefault: "#1677ff",
+  primary: "#d4a853",
+  primaryHover: "#e4bc6a",
+  primaryMuted: "rgba(212, 168, 83, 0.12)",
+  primaryDefault: "#d4a853",
 
-  // 文字
-  textPrimary: "#e0e0e0",
-  textSecondary: "#999",
-  textTertiary: "#888",
-  textMuted: "#666",
-  textLight: "#ccc",
+  textPrimary: "#e8e4dc",
+  textSecondary: "#8a8680",
+  textTertiary: "#6b6760",
+  textMuted: "#4a4740",
+  textLight: "#c8c4bc",
 
-  // 统计卡片色
-  statRaw: "#faad14",
-  statJpg: "#1890ff",
-  statEdited: "#52c41a",
-  statPaired: "#722ed1",
+  statRaw: "#d4a853",
+  statJpg: "#6ba3d6",
+  statEdited: "#7ab87a",
+  statPaired: "#9b8ec4",
 
-  // 操作色
-  error: "#ff4d4f",
+  success: "#7ab87a",
+  error: "#d45c5c",
+  warning: "#d4a853",
 } as const;
 
-// ─── 常用样式对象（避免组件内重复创建） ───
 export const cardStyle = {
   background: colors.bgCard,
   border: `1px solid ${colors.borderCard}`,
+  borderRadius: 10,
 };
 
 export const statCardStyle = {
-  background: "rgba(255, 107, 157, 0.08)",
-  borderRadius: 12,
-  padding: "16px 20px",
-  border: "1px solid rgba(255, 107, 157, 0.15)",
+  background: "rgba(212, 168, 83, 0.06)",
+  borderRadius: 10,
+  padding: "14px 18px",
+  border: "1px solid rgba(212, 168, 83, 0.10)",
 };
 
 export const pageContainerStyle = {
-  minHeight: "100vh",
+  height: "100%",
   background: colors.bgPage,
 };
 
 export const sidebarStyle = {
-  background: `linear-gradient(180deg, ${colors.bgSidebarStart} 0%, ${colors.bgSidebarEnd} 100%)`,
+  background: colors.bgSidebarStart,
   borderRight: `1px solid ${colors.border}`,
 };
 
 export const headerStyle = {
-  padding: "0 24px",
+  padding: "0 20px",
   background: colors.bgHeader,
   display: "flex" as const,
   alignItems: "center" as const,
   justifyContent: "space-between" as const,
-  boxShadow: "0 1px 4px rgba(0,0,0,0.3)",
+  boxShadow: "0 1px 0 0 rgba(255,255,255,0.03)",
   borderBottom: `1px solid ${colors.border}`,
+  height: 48,
 };
 
 export const contentStyle = {
-  margin: 16,
-  padding: 24,
+  margin: 12,
+  padding: 20,
   background: colors.bgContent,
-  borderRadius: 8,
+  borderRadius: 10,
   minHeight: 360,
   border: `1px solid ${colors.border}`,
   display: "flex" as const,
@@ -89,8 +86,8 @@ export const contentStyle = {
 };
 
 export const openFolderCardStyle = {
-  background: "rgba(255, 107, 157, 0.08)",
-  border: "1px dashed rgba(255, 107, 157, 0.4)",
+  background: "rgba(212, 168, 83, 0.04)",
+  border: "1px dashed rgba(212, 168, 83, 0.25)",
   borderRadius: 12,
   marginBottom: 24,
   textAlign: "center" as const,

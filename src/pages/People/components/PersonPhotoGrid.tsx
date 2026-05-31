@@ -158,22 +158,22 @@ function PersonPhotoGrid({
                   fontWeight: 600,
                   backgroundColor:
                     photo.file_type === "raw"
-                      ? "#e6770022"
+                      ? "rgba(212,168,83,0.15)"
                       : photo.file_type === "edited"
-                      ? "#52c41a22"
-                      : "#1890ff22",
+                      ? "rgba(122,184,122,0.15)"
+                      : "rgba(107,163,214,0.15)",
                   color:
                     photo.file_type === "raw"
-                      ? "#e67700"
+                      ? colors.statRaw
                       : photo.file_type === "edited"
-                      ? "#52c41a"
-                      : "#1890ff",
+                      ? colors.statEdited
+                      : colors.statJpg,
                   border: `1px solid ${
                     photo.file_type === "raw"
-                      ? "#e6770044"
+                      ? "rgba(212,168,83,0.25)"
                       : photo.file_type === "edited"
-                      ? "#52c41a44"
-                      : "#1890ff44"
+                      ? "rgba(122,184,122,0.25)"
+                      : "rgba(107,163,214,0.25)"
                   }`,
                 }}
               >
@@ -194,7 +194,7 @@ function PersonPhotoGrid({
                   {Array.from({ length: photo.rating }).map((_, i) => (
                     <StarFilled
                       key={i}
-                      style={{ fontSize: 10, color: "#faad14" }}
+                      style={{ fontSize: 10, color: colors.primary }}
                     />
                   ))}
                 </div>

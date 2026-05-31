@@ -1,16 +1,6 @@
-/**
- * 项目选择页面
- *
- * 类似 VS Code 的启动界面：
- * - 打开文件夹（选择项目目录）
- * - 最近打开的项目列表
- *
- * 当没有打开项目时显示此页面
- */
-
 import { useEffect, useState } from "react";
 import { Card, Button, List, Empty, message, Input, Modal, Popconfirm, Spin } from "antd";
-import { FolderOpenOutlined, ClockCircleOutlined, SyncOutlined, DeleteOutlined } from "@ant-design/icons";
+import { CameraOutlined, ClockCircleOutlined, SyncOutlined, DeleteOutlined } from "@ant-design/icons";
 import { projectService, ProjectInfo } from "../../services/projectService";
 import { useAppStore } from "../../stores/appStore";
 import { colors, cardStyle as cardStyleBase, openFolderCardStyle } from "../../styles/theme";
@@ -24,14 +14,10 @@ function ProjectPage() {
   const [pendingFolder, setPendingFolder] = useState("");
   const [projectName, setProjectName] = useState("");
   const [scanning, setScanning] = useState(false);
-
   const [scanPhase, setScanPhase] = useState("");
 
-  useEffect(() => {
-    loadProjects();
-  }, []);
+  useEffect(() => { loadProjects(); }, []);
 
-  /** 加载最近项目列表 */
   const loadProjects = async () => {
     setLoading(true);
     try {
@@ -44,204 +30,188 @@ function ProjectPage() {
     }
   };
 
-  /** 选择文件夹打开项目 */
   const handleOpenFolder = async () => {
-    // 使用 Tauri dialog 选择文件夹
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
-      const selected = await open({
-        directory: true,
-        multiple: false,
-        title: "选择项目文件夹",
-      });
-
+      const selected = await open({ directory: true, multiple: false, title: "选择项目文件夹" });
       if (selected) {
         const folderPath = selected as string;
-        if (!isPathSafe(folderPath)) {
-          message.warning("路径不安全");
-          return;
-        }
-        // 弹出命名对话框
+        if (!isPathSafe(folderPath)) { message.warning("路径不安全"); return; }
         const folderName = folderPath.split(/[/\\]/).pop() || folderPath;
         setPendingFolder(folderPath);
         setProjectName(folderName);
         setNameModalOpen(true);
       }
-    } catch (err) {
-      message.error("选择文件夹失败");
-    }
+    } catch { message.error("选择文件夹失败"); }
   };
 
-  /** 确认打开项目（扫描完成后进入图库） */
   const handleConfirmOpen = async () => {
     if (!pendingFolder) return;
-
     setNameModalOpen(false);
     setScanning(true);
     setScanPhase("正在创建项目...");
-
     try {
       const project = await projectService.openProject(pendingFolder, projectName || undefined);
-      setScanPhase("正在扫描照片（并行处理中）...");
-
+      setScanPhase("正在扫描照片...");
       const result = await projectService.scanProject(project.id);
-
-      if (result.added > 0) {
-        message.success(`${result.added} 张照片已就绪`);
-      }
-
-      setCurrentProject({
-        id: project.id,
-        name: project.name,
-        folderPath: project.folder_path,
-      });
-    } catch (err: unknown) {
-      message.error(`打开项目失败: ${String(err)}`);
-    } finally {
-      setScanning(false);
-      setScanPhase("");
-    }
+      if (result.added > 0) message.success(`${result.added} 张照片已就绪`);
+      setCurrentProject({ id: project.id, name: project.name, folderPath: project.folder_path });
+    } catch (err: unknown) { message.error(`打开项目失败: ${String(err)}`);
+    } finally { setScanning(false); setScanPhase(""); }
   };
 
-  /** 打开最近的项目（扫描完成后进入图库） */
   const handleOpenRecent = async (project: ProjectInfo) => {
     setScanning(true);
-    setScanPhase("正在扫描照片（并行处理中）...");
-
+    setScanPhase("正在扫描照片...");
     try {
       const result = await projectService.scanProject(project.id);
-
-      if (result.added > 0) {
-        message.info(`${result.added} 张新照片已就绪`);
-      }
-
-      setCurrentProject({
-        id: project.id,
-        name: project.name,
-        folderPath: project.folder_path,
-      });
-    } catch (err: unknown) {
-      message.error(`打开项目失败: ${String(err)}`);
-    } finally {
-      setScanning(false);
-      setScanPhase("");
-    }
+      if (result.added > 0) message.info(`${result.added} 张新照片已就绪`);
+      setCurrentProject({ id: project.id, name: project.name, folderPath: project.folder_path });
+    } catch (err: unknown) { message.error(`打开项目失败: ${String(err)}`);
+    } finally { setScanning(false); setScanPhase(""); }
   };
 
-  /** 删除项目（不删除源文件） */
   const handleDeleteProject = async (project: ProjectInfo) => {
     try {
       await projectService.deleteProject(project.id);
-      message.success(`项目 "${project.name}" 已删除（源文件未动）`);
+      message.success(`项目 "${project.name}" 已删除`);
       loadProjects();
-    } catch (err: unknown) {
-      message.error(`删除失败: ${String(err)}`);
-    }
+    } catch (err: unknown) { message.error(`删除失败: ${String(err)}`); }
   };
 
   if (scanning) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100vh", background: colors.bgPage }}>
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", background: colors.bgPage }}>
         <Spin size="large" />
-        <p style={{ color: colors.textPrimary, marginTop: 24, fontSize: 16 }}>{scanPhase}</p>
-        <p style={{ color: colors.textMuted, marginTop: 8, fontSize: 13 }}>请勿关闭应用，正在并行处理照片...</p>
+        <p style={{ color: colors.textPrimary, marginTop: 24, fontSize: 15, fontWeight: 500 }}>{scanPhase}</p>
+        <p style={{ color: colors.textMuted, marginTop: 8, fontSize: 12 }}>请勿关闭应用</p>
       </div>
     );
   }
 
   return (
-    <div style={{ maxWidth: 700, margin: "60px auto" }}>
-      {/* 标题 */}
-      <div style={{ textAlign: "center", marginBottom: 40 }}>
-        <h1 style={{ color: colors.primary, fontSize: 32, marginBottom: 8 }}>PhotoLens</h1>
-        <p style={{ color: colors.textTertiary, fontSize: 14 }}>选择文件夹打开项目，开始管理你的照片</p>
+    <div style={{ maxWidth: 580, margin: "80px auto", padding: "0 20px" }}>
+      <div style={{ textAlign: "center", marginBottom: 48 }}>
+        <div
+          style={{
+            fontSize: 36,
+            color: colors.primary,
+            marginBottom: 6,
+            fontFamily: "'DM Mono', monospace",
+            fontWeight: 500,
+            letterSpacing: 4,
+          }}
+        >
+          PHOTOLENS
+        </div>
+        <p style={{ color: colors.textTertiary, fontSize: 13, letterSpacing: 0.5 }}>
+          摄影师的图片管理工具
+        </p>
       </div>
 
-      {/* 打开文件夹按钮 */}
-      <Card
-        hoverable
-        style={openFolderCardStyle}
+      <div
         onClick={handleOpenFolder}
+        style={{
+          ...openFolderCardStyle,
+          padding: "40px 20px",
+          transition: "all 0.25s ease",
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.borderColor = "rgba(212, 168, 83, 0.4)";
+          e.currentTarget.style.background = "rgba(212, 168, 83, 0.06)";
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.borderColor = "rgba(212, 168, 83, 0.25)";
+          e.currentTarget.style.background = "rgba(212, 168, 83, 0.04)";
+        }}
       >
-        <FolderOpenOutlined style={{ fontSize: 48, color: colors.primary, marginBottom: 12 }} />
-        <p style={{ color: colors.textPrimary, fontSize: 16, margin: 0 }}>打开文件夹作为项目</p>
-        <p style={{ color: colors.textTertiary, fontSize: 12, marginTop: 4 }}>
-          选择今天拍摄的照片目录，或任意包含照片的文件夹
+        <CameraOutlined style={{ fontSize: 36, color: colors.primary, marginBottom: 14 }} />
+        <p style={{ color: colors.textPrimary, fontSize: 15, fontWeight: 500, margin: 0 }}>
+          打开文件夹作为项目
         </p>
+        <p style={{ color: colors.textTertiary, fontSize: 12, marginTop: 6 }}>
+          选择拍摄目录或任意包含照片的文件夹
+        </p>
+      </div>
+
+      <Card
+        title={
+          <span style={{ color: colors.textSecondary, fontSize: 13, fontWeight: 500 }}>
+            <ClockCircleOutlined style={{ marginRight: 8, color: colors.textMuted }} />
+            最近项目
+          </span>
+        }
+        style={{ ...cardStyleBase, borderRadius: 10 }}
+        extra={
+          <Button
+            type="text"
+            icon={<SyncOutlined />}
+            onClick={loadProjects}
+            style={{ color: colors.textMuted }}
+            size="small"
+          />
+        }
+      >
+        {projects.length === 0 ? (
+          <Empty
+            description={<span style={{ color: colors.textMuted, fontSize: 12 }}>暂无项目</span>}
+            style={{ padding: 20 }}
+          />
+        ) : (
+          <List
+            dataSource={projects}
+            loading={loading}
+            renderItem={(item) => (
+              <List.Item
+                style={{
+                  cursor: "pointer",
+                  padding: "10px 12px",
+                  borderRadius: 8,
+                  marginBottom: 2,
+                  transition: "all 0.2s",
+                  border: "1px solid transparent",
+                }}
+                onClick={() => handleOpenRecent(item)}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = "rgba(255,255,255,0.02)";
+                  e.currentTarget.style.borderColor = colors.border;
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = "transparent";
+                  e.currentTarget.style.borderColor = "transparent";
+                }}
+                extra={
+                  <Popconfirm
+                    title="删除项目"
+                    description="删除项目记录和缓存，源文件不会被删除。"
+                    onConfirm={(e) => { e?.stopPropagation(); handleDeleteProject(item); }}
+                    onCancel={(e) => e?.stopPropagation()}
+                    okText="删除"
+                    cancelText="取消"
+                  >
+                    <Button
+                      type="text"
+                      size="small"
+                      icon={<DeleteOutlined style={{ color: colors.error }} />}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </Popconfirm>
+                }
+              >
+                <List.Item.Meta
+                  title={<span style={{ color: colors.textPrimary, fontSize: 13 }}>{item.name}</span>}
+                  description={
+                    <span style={{ color: colors.textMuted, fontSize: 11, fontFamily: "'DM Mono', monospace" }}>
+                      {item.folder_path} &middot; {item.photo_count} 张照片
+                    </span>
+                  }
+                />
+              </List.Item>
+            )}
+          />
+        )}
       </Card>
 
-      {/* 最近项目 */}
-      <Card
-          title={
-            <span style={{ color: colors.textPrimary }}>
-              <ClockCircleOutlined style={{ marginRight: 8 }} />
-              最近项目
-            </span>
-          }
-          style={{ ...cardStyleBase, borderRadius: 12 }}
-          extra={
-            <Button
-              type="text"
-              icon={<SyncOutlined />}
-              onClick={loadProjects}
-              style={{ color: colors.textTertiary }}
-            />
-          }
-        >
-          {projects.length === 0 ? (
-            <Empty
-              description={<span style={{ color: colors.textMuted }}>暂无项目，点击上方按钮打开文件夹</span>}
-              style={{ padding: 20 }}
-            />
-          ) : (
-            <List
-              dataSource={projects}
-              loading={loading}
-              renderItem={(item) => (
-                <List.Item
-                  style={{
-                    cursor: "pointer",
-                    padding: "12px 16px",
-                    borderRadius: 8,
-                    marginBottom: 4,
-                    transition: "background 0.2s",
-                  }}
-                  onClick={() => handleOpenRecent(item)}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.04)")}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-                  extra={
-                    <Popconfirm
-                      title="删除项目"
-                      description="删除项目记录和缓存，源文件不会被删除。确定吗？"
-                      onConfirm={(e) => { e?.stopPropagation(); handleDeleteProject(item); }}
-                      onCancel={(e) => e?.stopPropagation()}
-                      okText="删除"
-                      cancelText="取消"
-                    >
-                      <Button
-                        type="text"
-                        size="small"
-                        icon={<DeleteOutlined style={{ color: "#ff4d4f" }} />}
-                        onClick={(e) => e.stopPropagation()}
-                      />
-                    </Popconfirm>
-                  }
-                >
-                  <List.Item.Meta
-                    title={<span style={{ color: colors.textPrimary }}>{item.name}</span>}
-                    description={
-                      <span style={{ color: colors.textMuted, fontSize: 12 }}>
-                        {item.folder_path} · {item.photo_count} 张照片
-                      </span>
-                    }
-                  />
-                </List.Item>
-              )}
-            />
-          )}
-        </Card>
-
-      {/* 项目命名对话框 */}
       <Modal
         title="项目命名"
         open={nameModalOpen}
@@ -250,11 +220,11 @@ function ProjectPage() {
         okText="打开"
         cancelText="取消"
       >
-        <p style={{ color: colors.textTertiary, marginBottom: 8 }}>为项目取个名字（或使用文件夹名）</p>
+        <p style={{ color: colors.textTertiary, marginBottom: 10, fontSize: 12 }}>为项目取个名字</p>
         <Input
           value={projectName}
           onChange={(e) => setProjectName(e.target.value)}
-          placeholder="如：20240101_漫展_Cos角色名"
+          placeholder="如：20240101_漫展"
           size="large"
           onPressEnter={handleConfirmOpen}
         />

@@ -28,13 +28,18 @@ function App() {
   // Ant Design 主题配置
   const antTheme = {
     algorithm:
-      currentTheme === "dark"
-        ? theme.darkAlgorithm
-        : currentTheme === "anime"
-        ? theme.darkAlgorithm
-        : theme.defaultAlgorithm,
+      currentTheme === "light"
+        ? theme.defaultAlgorithm
+        : theme.darkAlgorithm,
     token: {
-      colorPrimary: currentTheme === "anime" ? colors.primary : colors.primaryDefault,
+      colorPrimary: colors.primary,
+      colorBgContainer: colors.bgCard,
+      colorBgElevated: colors.bgCard,
+      colorBorder: colors.border,
+      colorText: colors.textPrimary,
+      colorTextSecondary: colors.textSecondary,
+      borderRadius: 8,
+      fontFamily: "'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif",
     },
   };
 
