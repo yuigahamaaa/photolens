@@ -9,3 +9,5 @@ pub mod backup;
 pub mod source_scanner;
 pub mod app_finder;
 pub mod photo_importer;
+pub mod version_tracker;
+pub mod export_watcher;

@@ -7,3 +7,5 @@ pub mod gallery;
 pub mod settings;
 pub mod project;
 pub mod face;
+pub mod version;
+pub mod appearance;

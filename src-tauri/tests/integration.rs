@@ -184,7 +184,7 @@ fn test_full_import_lifecycle() {
     app_lib::db::schema::run_migrations(&conn).unwrap();
 
     // 3. 创建项目
-    conn.execute("INSERT INTO projects (name, description) VALUES ('测试', ?1)",
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('测试', ?1)",
         params![src_dir.to_string_lossy()]).unwrap();
     let project_id = conn.last_insert_rowid();
 
@@ -358,7 +358,7 @@ fn test_get_photo_detail_existing() {
     let conn = rusqlite::Connection::open_in_memory().unwrap();
     conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
     app_lib::db::schema::run_migrations(&conn).unwrap();
-    conn.execute("INSERT INTO projects (name, description) VALUES ('P','/test')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('P','/test')", []).unwrap();
     let pid = conn.last_insert_rowid();
     let photo = app_lib::db::photo_repo::Photo {
         id: 0, filename: "test.jpg".into(), filepath: "/test/test.jpg".into(),
@@ -381,7 +381,7 @@ fn test_stats_after_insert_and_delete() {
     let conn = rusqlite::Connection::open_in_memory().unwrap();
     conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
     app_lib::db::schema::run_migrations(&conn).unwrap();
-    conn.execute("INSERT INTO projects (name, description) VALUES ('P','/test')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('P','/test')", []).unwrap();
     let pid = conn.last_insert_rowid();
     for i in 0..5 {
         conn.execute("INSERT INTO photos (filename,filepath,file_type,file_size,hash,project_id,source_type,source_path,is_deleted,is_favorite,rating) VALUES (?1,?2,'jpg',1000,?3,?4,'local_folder',?2,0,0,0)",

@@ -99,7 +99,7 @@ fn scan_project_impl(
     let (folder_path, existing_count) = {
         let db = state.db.lock().map_err(|e| format!("数据库锁获取失败: {}", e))?;
         let path: String = db.query_row(
-            "SELECT COALESCE(description, '') FROM projects WHERE id = ?1",
+            "SELECT COALESCE(folder_path, '') FROM projects WHERE id = ?1",
             rusqlite::params![project_id],
             |row| row.get(0),
         ).map_err(|e| format!("项目不存在: {}", e))?;
@@ -135,25 +135,50 @@ fn scan_project_impl(
         .flat_map(|g| g.files.iter().map(|f| f.path.clone()))
         .collect();
 
-    // 增量扫描：过滤掉 DB 中已有的文件
+    // 增量扫描：识别新增文件 + 识别被外部修改的文件
     let new_paths: Vec<String> = if existing_count > 0 {
-        let existing_paths: std::collections::HashSet<String> = {
+        // 从 DB 读取已有文件的 filepath 和 modified_at
+        let existing_records: std::collections::HashMap<String, Option<i64>> = {
             let db = state.db.lock().map_err(|e| format!("数据库锁获取失败: {}", e))?;
             let mut stmt = db.prepare(
-                "SELECT filepath FROM photos WHERE project_id = ?1 AND is_deleted = 0"
+                "SELECT filepath, modified_at FROM photos WHERE project_id = ?1 AND is_deleted = 0"
             ).map_err(|e| format!("查询失败: {}", e))?;
-            stmt.query_map(rusqlite::params![project_id], |row| row.get(0))
-                .map(|rows| rows.filter_map(|r| r.ok()).collect())
-                .unwrap_or_default()
+            stmt.query_map(rusqlite::params![project_id], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Option<i64>>(1)?))
+            })
+            .map(|rows| rows.filter_map(|r| r.ok()).collect())
+            .unwrap_or_default()
         };
 
-        let new: Vec<String> = all_paths.iter()
-            .filter(|p| !existing_paths.contains(*p))
-            .cloned()
-            .collect();
+        let mut to_process: Vec<String> = Vec::new();
 
-        if new.is_empty() {
-            log::info!("项目已有 {} 张照片，无新增文件，跳过扫描", existing_count);
+        for path_str in &all_paths {
+            match existing_records.get(path_str) {
+                None => {
+                    // 文件不在 DB 中 → 新增
+                    to_process.push(path_str.clone());
+                }
+                Some(db_mtime) => {
+                    // 文件已在 DB 中 → 检查是否被外部修改
+                    let fs_mtime = std::fs::metadata(path_str)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs() as i64);
+
+                    match (db_mtime, fs_mtime) {
+                        (Some(db_t), Some(fs_t)) if fs_t > *db_t => {
+                            log::info!("文件已变更，将重新处理: {}", path_str);
+                            to_process.push(path_str.clone());
+                        }
+                        _ => {} // 未变化，跳过
+                    }
+                }
+            }
+        }
+
+        if to_process.is_empty() {
+            log::info!("项目已有 {} 张照片，无新增或变更文件，跳过扫描", existing_count);
             return Ok(ScanProjectResult {
                 total: existing_count as usize,
                 added: 0,
@@ -162,8 +187,10 @@ fn scan_project_impl(
             });
         }
 
-        log::info!("增量扫描: 已有 {} 张，发现 {} 个新文件", existing_count, new.len());
-        new
+        let new_count = to_process.iter().filter(|p| !existing_records.contains_key(*p)).count();
+        let changed_count = to_process.len() - new_count;
+        log::info!("增量扫描: 已有 {} 张，{} 个新文件，{} 个变更文件", existing_count, new_count, changed_count);
+        to_process
     } else {
         all_paths
     };
@@ -189,7 +216,7 @@ fn scan_project_impl(
 
     // ─── 串行写入数据库（事务批量提交）───
     let mut added = 0u32;
-    let mut skipped = 0u32;
+    let skipped = 0u32;
     let mut failed = 0u32;
     let mut name_type_map: std::collections::HashMap<(String, String), i64> = std::collections::HashMap::new();
 
@@ -203,15 +230,29 @@ fn scan_project_impl(
                 Err(_) => { failed += 1; continue; }
             };
 
-            if photo_repo::exists_by_hash(&tx, &processed.hash).unwrap_or(false) {
-                skipped += 1;
-                continue;
-            }
-
+            // 尝试插入新记录
             match photo_repo::insert_photo(&tx, &processed.photo) {
                 Ok(id) => {
                     added += 1;
                     name_type_map.insert((processed.stem, processed.file_type), id);
+                }
+                Err(rusqlite::Error::SqliteFailure(e, _))
+                    if e.code == rusqlite::ErrorCode::ConstraintViolation =>
+                {
+                    // filepath 唯一约束冲突 → 文件被外部修改，更新内容
+                    match photo_repo::update_photo_by_filepath(
+                        &tx,
+                        &processed.photo.filepath,
+                        &processed.hash,
+                        processed.photo.file_size,
+                        &processed.photo.thumbnail_path,
+                    ) {
+                        Ok(()) => {
+                            added += 1;
+                            log::info!("更新已变更文件: {}", processed.photo.filename);
+                        }
+                        Err(_) => { failed += 1; }
+                    }
                 }
                 Err(_) => { failed += 1; }
             }
@@ -261,7 +302,7 @@ pub fn list_projects(
     let db = state.db.lock().map_err(|e| format!("数据库锁获取失败: {}", e))?;
 
     let mut stmt = db.prepare(
-        &format!("SELECT p.id, p.name, COALESCE(p.description, '') as folder_path,
+        &format!("SELECT p.id, p.name, COALESCE(p.folder_path, '') as folder_path,
                 (SELECT COUNT(*) FROM photos WHERE project_id = p.id AND is_deleted = 0) as photo_count,
                 p.created_at
          FROM projects p

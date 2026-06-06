@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Card, Form, Select, Input, Button, Switch, Slider, message, Space, Tag } from "antd";
+import { Card, Form, Select, Input, Button, Switch, Slider, message, Space, Tag, Modal } from "antd";
 import { CheckCircleOutlined, ExclamationCircleOutlined } from "@ant-design/icons";
 import { useAppStore } from "../../stores/appStore";
 import { settingsService } from "../../services/settingsService";
@@ -127,15 +127,24 @@ function SettingsPage() {
 
   // 清除所有人脸数据
   const handleClearFaceData = async () => {
-    setFaceLoading(true);
-    try {
-      await faceService.clearAllFaceData();
-      message.success("已清除所有人脸数据");
-    } catch (err) {
-      message.error("清除失败");
-    } finally {
-      setFaceLoading(false);
-    }
+    Modal.confirm({
+      title: "确认清除人脸数据",
+      content: "此操作将清除所有已识别的人脸数据和人物分组。清除后可重新进行人脸分类，但之前的命名和分组信息将丢失。",
+      okText: "确认清除",
+      okType: "danger",
+      cancelText: "取消",
+      onOk: async () => {
+        setFaceLoading(true);
+        try {
+          await faceService.clearAllFaceData();
+          message.success("已清除所有人脸数据");
+        } catch (err) {
+          message.error("清除失败");
+        } finally {
+          setFaceLoading(false);
+        }
+      },
+    });
   };
 
   const cardStyle = { ...cardStyleBase, marginBottom: 16 };
@@ -167,7 +176,7 @@ function SettingsPage() {
                 value={backupRoot}
                 onChange={(e) => setBackupRoot(e.target.value)}
                 placeholder="留空使用默认路径 ~/.photolens/backup/"
-                style={{ width: 400 }}
+                style={{ width: "100%", maxWidth: 400 }}
               />
               <Button type="primary" onClick={handleSaveBackupRoot} loading={loading}>
                 保存

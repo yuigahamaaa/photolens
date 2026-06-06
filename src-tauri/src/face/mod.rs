@@ -14,3 +14,4 @@ pub mod pipeline;
 pub mod model_manager;
 pub mod local;
 pub mod cloud;
+pub mod appearance;

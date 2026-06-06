@@ -71,23 +71,29 @@ function VersionPanel({ photoId, photoFilename, projectId, visible }: VersionPan
   useEffect(() => {
     if (!visible) return;
 
-    let unlistenVersion: (() => void) | null = null;
-    let unlistenStatus: (() => void) | null = null;
+    let cancelled = false;
+    const cleanupFns: Array<() => void> = [];
 
     versionService.onVersionLinked((event) => {
       if (photoId && event.original_id === photoId) {
         loadVersions();
       }
       message.success(`新版本已关联: ${event.version.file_name}`);
-    }).then((fn) => { unlistenVersion = fn; });
+    }).then((fn) => {
+      if (cancelled) fn();
+      else cleanupFns.push(fn);
+    });
 
     versionService.onWatcherStatus((status) => {
       setWatcherStatus(status);
-    }).then((fn) => { unlistenStatus = fn; });
+    }).then((fn) => {
+      if (cancelled) fn();
+      else cleanupFns.push(fn);
+    });
 
     return () => {
-      unlistenVersion?.();
-      unlistenStatus?.();
+      cancelled = true;
+      cleanupFns.forEach((fn) => fn());
     };
   }, [visible, photoId, loadVersions]);
 

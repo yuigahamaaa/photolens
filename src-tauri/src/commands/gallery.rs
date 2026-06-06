@@ -186,8 +186,8 @@ fn read_raw_image_data(path: &std::path::Path) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-/// 读取缩略图 base64（只读磁盘，不生成——缩略图在导入/扫描时生成）
-fn read_thumbnail_base64(_filepath: &str, thumb_path: Option<&str>, hash: &str) -> Option<String> {
+/// 读取缩略图 base64，如果文件不存在则按需生成
+fn read_thumbnail_base64(filepath: &str, thumb_path: Option<&str>, hash: &str) -> Option<String> {
     use base64::Engine;
 
     // 1. 从已知路径读取
@@ -199,10 +199,26 @@ fn read_thumbnail_base64(_filepath: &str, thumb_path: Option<&str>, hash: &str) 
     }
 
     // 2. 从标准路径读取
-    if let Ok(std_path) = file_manager::get_thumbnail_path(hash) {
-        if let Ok(data) = std::fs::read(&std_path) {
-            let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
-            return Some(format!("data:image/jpeg;base64,{}", b64));
+    match file_manager::get_thumbnail_path(hash) {
+        Ok(std_path) => {
+            if let Ok(data) = std::fs::read(&std_path) {
+                let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+                return Some(format!("data:image/jpeg;base64,{}", b64));
+            }
+
+            // 3. 按需生成：原图存在时尝试生成缩略图
+            let src = std::path::Path::new(filepath);
+            if src.exists() {
+                if let Err(e) = crate::core::raw_processor::generate_thumbnail(src, &std_path, 300) {
+                    log::warn!("按需缩略图生成失败 {:?}: {}", src, e);
+                } else if let Ok(data) = std::fs::read(&std_path) {
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+                    return Some(format!("data:image/jpeg;base64,{}", b64));
+                }
+            }
+        }
+        Err(e) => {
+            log::warn!("获取缩略图路径失败: {}", e);
         }
     }
 

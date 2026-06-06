@@ -5,7 +5,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Spin, Empty, Select, Button, Space, Dropdown, message, Modal } from "antd";
-import { FolderOpenOutlined, ExportOutlined, DeleteOutlined, ScanOutlined, LoadingOutlined, BranchesOutlined } from "@ant-design/icons";
+import { FolderOpenOutlined, ExportOutlined, DeleteOutlined, ScanOutlined, LoadingOutlined, BranchesOutlined, MoreOutlined } from "@ant-design/icons";
 import { invoke } from "@tauri-apps/api/core";
 import { usePhotoStore } from "../../stores/photoStore";
 import { useAppStore } from "../../stores/appStore";
@@ -344,7 +344,7 @@ function GalleryPage() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", background: colors.bgPage, overflow: "hidden" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 14px", background: colors.bgContent, borderBottom: `1px solid ${colors.border}`, flexShrink: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, padding: "6px 14px", background: colors.bgContent, borderBottom: `1px solid ${colors.border}`, flexShrink: 0 }}>
         {stats && <StatsBar stats={stats} compact />}
         <div style={{ flex: 1 }} />
         <Select
@@ -369,64 +369,66 @@ function GalleryPage() {
         </Space>
         <Button size="small" icon={<FolderOpenOutlined />} onClick={handleOpenDefault} disabled={!photos[previewIndex]}>打开</Button>
         <Button size="small" icon={<DeleteOutlined />} onClick={handleDelete} disabled={!photos[previewIndex]} danger>删除</Button>
-        <Button
-          size="small"
-          icon={faceScanning ? <LoadingOutlined /> : <ScanOutlined />}
-          onClick={async () => {
-            if (!currentProject) return;
-            setFaceScanning(true);
-            try {
-              await faceService.startClassification(currentProject.id);
-              // 命令已启动，后台执行中，监听完成事件
-              const unlisten = await listen("face-completed", (event: any) => {
-                const { success, message: msg } = event.payload;
-                setFaceScanning(false);
-                if (success) {
-                  message.success(msg || "人脸分类完成");
-                } else {
-                  message.error(msg || "人脸分类失败");
-                }
-                unlisten();
-              });
-            } catch (err) {
-              setFaceScanning(false);
-              if (String(err).includes("取消")) {
-                message.info("已取消人脸分类");
-              } else {
-                message.error(`人脸分类失败: ${err}`);
-              }
-            }
-          }}
-          loading={faceScanning}
-          disabled={faceScanning}
-        >
-          {faceScanning ? "识别中..." : "人脸分类"}
-        </Button>
         <Dropdown
           menu={{
             items: [
-              { key: "default", label: "系统默认查看器", onClick: () => handleOpenWith("") },
-              { type: "divider" },
-              ...installedApps.length > 0
-                ? installedApps.map((a) => ({ key: a.name, label: a.name, onClick: () => handleOpenWith(a.name) }))
-                : [{ key: "none", label: "未找到图片软件", disabled: true }],
+              {
+                key: "openWith",
+                label: "用其他软件打开",
+                icon: <ExportOutlined />,
+                disabled: !photos[previewIndex],
+                children: [
+                  { key: "default", label: "系统默认查看器", onClick: () => handleOpenWith("") },
+                  { type: "divider" },
+                  ...installedApps.length > 0
+                    ? installedApps.map((a) => ({ key: a.name, label: a.name, onClick: () => handleOpenWith(a.name) }))
+                    : [{ key: "none", label: "未找到图片软件", disabled: true }],
+                ],
+              },
+              {
+                key: "versionChain",
+                label: "版本链",
+                icon: <BranchesOutlined />,
+                onClick: () => setVersionPanelVisible((v) => !v),
+              },
+              {
+                key: "faceClassification",
+                label: faceScanning ? "识别中..." : "人脸分类",
+                icon: faceScanning ? <LoadingOutlined /> : <ScanOutlined />,
+                disabled: faceScanning,
+                onClick: async () => {
+                  if (!currentProject) return;
+                  setFaceScanning(true);
+                  try {
+                    await faceService.startClassification(currentProject.id);
+                    const unlisten = await listen("face-completed", (event: any) => {
+                      const { success, message: msg } = event.payload;
+                      setFaceScanning(false);
+                      if (success) {
+                        message.success(msg || "人脸分类完成");
+                      } else {
+                        message.error(msg || "人脸分类失败");
+                      }
+                      unlisten();
+                    });
+                  } catch (err) {
+                    setFaceScanning(false);
+                    if (String(err).includes("取消")) {
+                      message.info("已取消人脸分类");
+                    } else {
+                      message.error(`人脸分类失败: ${err}`);
+                    }
+                  }
+                },
+              },
             ],
           }}
           trigger={["click"]}
-          disabled={!photos[previewIndex]}
         >
-          <Button size="small" icon={<ExportOutlined />}>用其他软件打开</Button>
+          <Button size="small" icon={<MoreOutlined />}>更多</Button>
         </Dropdown>
-        <Button
-          size="small"
-          icon={<BranchesOutlined />}
-          onClick={() => setVersionPanelVisible((v) => !v)}
-          type={versionPanelVisible ? "primary" : "default"}
-        >
-          版本链
-        </Button>
         <span style={{ color: colors.textSecondary, fontSize: 12 }}>
-          {photos.length > 0 ? `${previewIndex + 1} / ${photos.length}` : "无照片"}
+          {photos.length > 0 ? `第 ${previewIndex + 1}/${photos.length} 张 · 共 ${total} 张照片` : "无照片"}
           {zoom !== 1 && <span style={{ marginLeft: 8 }}>{Math.round(zoom * 100)}%</span>}
           {rotation > 0 && <span style={{ marginLeft: 4 }}>{rotation}°</span>}
         </span>
@@ -477,24 +479,57 @@ function GalleryPage() {
         )}
       </div>
 
+      <style>{`
+        .filmstrip-thumb { position: relative; }
+        .filmstrip-thumb .filmstrip-tooltip {
+          position: absolute;
+          bottom: calc(100% + 4px);
+          left: 50%;
+          transform: translateX(-50%);
+          background: rgba(0, 0, 0, 0.8);
+          color: #fff;
+          padding: 4px 8px;
+          border-radius: 4px;
+          font-size: 12px;
+          white-space: nowrap;
+          pointer-events: none;
+          opacity: 0;
+          transition: opacity 0.2s;
+          z-index: 10;
+        }
+        .filmstrip-thumb:hover .filmstrip-tooltip { opacity: 1; }
+        .skeleton-pulse {
+          animation: skeleton-pulse 1.5s ease-in-out infinite;
+        }
+        @keyframes skeleton-pulse {
+          0%, 100% { opacity: 0.4; }
+          50% { opacity: 0.15; }
+        }
+      `}</style>
       <div ref={filmstripRef} style={{ height: 88, display: "flex", overflowX: "auto", gap: 3, padding: "6px 12px", background: colors.bgContent, borderTop: `1px solid ${colors.border}`, flexShrink: 0 }}>
         {photos.map((photo, i) => (
           <div
             key={photo.id}
+            className="filmstrip-thumb"
             onClick={() => setPreviewIndex(i)}
             style={{
-              width: 72, height: 72, flexShrink: 0, borderRadius: 6, overflow: "hidden",
+              width: 72, height: 72, flexShrink: 0, borderRadius: 6, overflow: "visible",
               cursor: "pointer",
-              border: i === previewIndex ? `2px solid ${colors.primary}` : "2px solid transparent",
               opacity: i === previewIndex ? 1 : 0.6,
               transition: "all 0.2s ease",
             }}
           >
-            {photo.thumbnail_data ? (
-              <img src={photo.thumbnail_data} alt={photo.filename} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-            ) : (
-              <div style={{ width: "100%", height: "100%", background: colors.bgThumbnail }} />
-            )}
+            <div style={{
+              width: "100%", height: "100%", borderRadius: 6, overflow: "hidden",
+              border: i === previewIndex ? `2px solid ${colors.primary}` : "2px solid transparent",
+            }}>
+              {photo.thumbnail_data ? (
+                <img src={photo.thumbnail_data} alt={photo.filename} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              ) : (
+                <div className="skeleton-pulse" style={{ width: "100%", height: "100%", background: colors.bgThumbnail }} />
+              )}
+            </div>
+            <div className="filmstrip-tooltip">{photo.filename}</div>
           </div>
         ))}
       </div>

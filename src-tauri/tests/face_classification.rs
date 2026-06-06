@@ -68,6 +68,7 @@ fn test_embedding_blob_roundtrip_via_db() {
 #[test]
 fn test_person_crud_lifecycle() {
     let conn = setup_db();
+    let pid = create_project(&conn, "CRUD测试");
 
     // 创建
     let id = app_lib::db::person_repo::create_person(&conn, "原始名").unwrap();
@@ -79,7 +80,7 @@ fn test_person_crud_lifecycle() {
     assert_eq!(persons[0].name, "新名字");
 
     // 设置头像
-    insert_photo(&conn, 100, 1, "jpg", None);
+    insert_photo(&conn, 100, pid, "jpg", None);
     app_lib::db::person_repo::update_person_avatar(&conn, id, 100).unwrap();
     let persons = app_lib::db::person_repo::list_persons(&conn).unwrap();
     assert_eq!(persons[0].avatar_photo_id, Some(100));
@@ -141,6 +142,7 @@ fn test_face_detection_to_person_assignment() {
 #[test]
 fn test_merge_and_split_flow() {
     let conn = setup_db();
+    let pid = create_project(&conn, "合并测试");
 
     // 创建两个人物
     let p1 = app_lib::db::person_repo::create_person(&conn, "人物A").unwrap();
@@ -148,7 +150,7 @@ fn test_merge_and_split_flow() {
 
     // 插入照片和 face
     for i in 1..=5 {
-        insert_photo(&conn, i, 1, "jpg", None);
+        insert_photo(&conn, i, pid, "jpg", None);
     }
     let f1 = app_lib::db::person_repo::insert_face(&conn, 1, Some(p1), 100, 100, 50, 50, 0.95, None).unwrap();
     let f2 = app_lib::db::person_repo::insert_face(&conn, 2, Some(p1), 100, 100, 50, 50, 0.90, None).unwrap();
@@ -213,9 +215,10 @@ fn test_jpg_raw_pairing_face_inheritance() {
 #[test]
 fn test_clear_and_rescan() {
     let conn = setup_db();
+    let pid = create_project(&conn, "清除测试");
     let p = app_lib::db::person_repo::create_person(&conn, "人物").unwrap();
     for i in 1..=5 {
-        insert_photo(&conn, i, 1, "jpg", None);
+        insert_photo(&conn, i, pid, "jpg", None);
         app_lib::db::person_repo::insert_face(&conn, i, Some(p), 100, 100, 50, 50, 0.95, None).unwrap();
     }
 
@@ -260,10 +263,11 @@ fn test_multiple_projects_face_isolation() {
 #[test]
 fn test_person_photo_count_consistency() {
     let conn = setup_db();
+    let pid = create_project(&conn, "计数测试");
     let p = app_lib::db::person_repo::create_person(&conn, "人物").unwrap();
 
     for i in 1..=5 {
-        insert_photo(&conn, i, 1, "jpg", None);
+        insert_photo(&conn, i, pid, "jpg", None);
     }
     // 照片 1 有 2 条 face，照片 2-3 各 1 条
     app_lib::db::person_repo::insert_face(&conn, 1, Some(p), 100, 100, 50, 50, 0.95, None).unwrap();
@@ -287,10 +291,11 @@ fn test_person_photo_count_consistency() {
 #[test]
 fn test_unassigned_faces_query() {
     let conn = setup_db();
+    let pid = create_project(&conn, "未分配测试");
     let p = app_lib::db::person_repo::create_person(&conn, "人物").unwrap();
 
     for i in 1..=10 {
-        insert_photo(&conn, i, 1, "jpg", None);
+        insert_photo(&conn, i, pid, "jpg", None);
     }
     // 6 条分配，4 条未分配
     for i in 1..=6 {

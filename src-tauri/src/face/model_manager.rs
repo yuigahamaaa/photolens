@@ -52,6 +52,8 @@ impl ModelManager {
     /// # 参数
     /// - resource_dir: Tauri 应用资源目录（app.path().resource_dir()）
     pub fn new(resource_dir: &Path) -> Self {
+        log::info!("ModelManager: resource_dir = {:?}", resource_dir);
+
         // 优先使用用户数据目录
         let app_data_dir = dirs::data_dir()
             .or_else(|| dirs::home_dir())
@@ -60,26 +62,51 @@ impl ModelManager {
 
         // 如果用户数据目录有模型，使用它
         if app_data_dir.exists() && Self::has_models_in(&app_data_dir) {
+            log::info!("ModelManager: 使用用户数据目录 {:?}", app_data_dir);
             return Self { models_dir: app_data_dir };
         }
 
         // 否则尝试 Tauri 资源目录
         let bundled_dir = resource_dir.join("resources").join("models");
+        log::info!("ModelManager: 检查 bundled_dir {:?}", bundled_dir);
         if bundled_dir.exists() && Self::has_models_in(&bundled_dir) {
+            log::info!("ModelManager: 使用资源目录 {:?}", bundled_dir);
             return Self { models_dir: bundled_dir };
         }
 
         // 开发模式：尝试项目源码目录
         if let Ok(exe_path) = std::env::current_exe() {
-            if let Some(project_root) = exe_path.parent().and_then(|p| p.parent()) {
-                let dev_dir = project_root.join("src-tauri").join("resources").join("models");
-                if dev_dir.exists() {
-                    return Self { models_dir: dev_dir };
+            log::info!("ModelManager: exe_path = {:?}", exe_path);
+            // target/debug/photolens -> parent=target/debug -> parent=project_root
+            if let Some(target_dir) = exe_path.parent() {
+                for ancestor in [target_dir, target_dir.parent().unwrap_or(target_dir)] {
+                    let dev_dir = ancestor.join("src-tauri").join("resources").join("models");
+                    log::info!("ModelManager: 尝试 dev_dir {:?}", dev_dir);
+                    if dev_dir.exists() && Self::has_models_in(&dev_dir) {
+                        log::info!("ModelManager: 使用开发目录 {:?}", dev_dir);
+                        return Self { models_dir: dev_dir };
+                    }
                 }
             }
         }
 
-        // 默认使用用户数据目录（即使不存在）
+        // CARGO_MANIFEST_DIR 回退（cargo test / cargo run 时可用）
+        if let Ok(manifest_dir) = std::env::var("CARGO_MANIFEST_DIR") {
+            let cargo_dev_dir = std::path::PathBuf::from(manifest_dir).join("resources").join("models");
+            log::info!("ModelManager: 尝试 CARGO_MANIFEST_DIR {:?}", cargo_dev_dir);
+            if cargo_dev_dir.exists() && Self::has_models_in(&cargo_dev_dir) {
+                log::info!("ModelManager: 使用 CARGO_MANIFEST_DIR {:?}", cargo_dev_dir);
+                return Self { models_dir: cargo_dev_dir };
+            }
+        }
+
+        // 检查资源目录本身（resource_dir 可能已指向 models/）
+        if resource_dir.exists() && Self::has_models_in(resource_dir) {
+            log::info!("ModelManager: 使用 resource_dir 本身 {:?}", resource_dir);
+            return Self { models_dir: resource_dir.to_path_buf() };
+        }
+
+        log::warn!("ModelManager: 未找到模型文件，默认使用 {:?}", app_data_dir);
         Self { models_dir: app_data_dir }
     }
 
@@ -90,7 +117,7 @@ impl ModelManager {
 
     /// 检查目录中是否有模型文件
     fn has_models_in(dir: &Path) -> bool {
-        dir.join("det_500m.onnx").exists() && dir.join("w600k_r50.onnx").exists()
+        dir.join("det_10g.onnx").exists() && dir.join("w600k_r50.onnx").exists()
     }
 
     /// 获取模型目录

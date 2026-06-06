@@ -19,11 +19,17 @@ import PeoplePage from "./pages/People/PeoplePage";
 import SettingsPage from "./pages/Settings/SettingsPage";
 import ProjectPage from "./pages/Project/ProjectPage";
 import { useAppStore } from "./stores/appStore";
-import { colors, pageContainerStyle } from "./styles/theme";
+import { getColors, applyTheme, pageContainerStyle } from "./styles/theme";
+import { useEffect } from "react";
 
 function App() {
   const currentTheme = useAppStore((state) => state.theme);
   const currentProject = useAppStore((state) => state.currentProject);
+  const themeColors = getColors(currentTheme);
+
+  useEffect(() => {
+    applyTheme(currentTheme);
+  }, [currentTheme]);
 
   // Ant Design 主题配置
   const antTheme = {
@@ -32,12 +38,12 @@ function App() {
         ? theme.defaultAlgorithm
         : theme.darkAlgorithm,
     token: {
-      colorPrimary: colors.primary,
-      colorBgContainer: colors.bgCard,
-      colorBgElevated: colors.bgCard,
-      colorBorder: colors.border,
-      colorText: colors.textPrimary,
-      colorTextSecondary: colors.textSecondary,
+      colorPrimary: themeColors.primary,
+      colorBgContainer: themeColors.bgCard,
+      colorBgElevated: themeColors.bgCard,
+      colorBorder: themeColors.border,
+      colorText: themeColors.textPrimary,
+      colorTextSecondary: themeColors.textSecondary,
       borderRadius: 8,
       fontFamily: "'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif",
     },
@@ -45,7 +51,7 @@ function App() {
 
   return (
     <ConfigProvider locale={zhCN} theme={antTheme}>
-      <BrowserRouter>
+      <BrowserRouter basename="">
         {/* 未打开项目 → 显示项目选择页面 */}
         {!currentProject ? (
           <div style={pageContainerStyle}>

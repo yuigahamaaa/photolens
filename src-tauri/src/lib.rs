@@ -77,6 +77,12 @@ pub fn run() {
             // 人脸分类取消标志
             app.manage(commands::face::FaceCancelFlag(Arc::new(AtomicBool::new(false))));
 
+            // 造型组分类取消标志
+            app.manage(commands::appearance::AppearanceCancelFlag(Arc::new(AtomicBool::new(false))));
+
+            // 导出目录监听器
+            app.manage(crate::core::export_watcher::ExportWatcherState::new());
+
             log::info!("PhotoLens 启动成功，数据库路径: {:?}", db_path);
 
             // 如果传了 --hidden 参数，启动后隐藏窗口（后台运行）
@@ -146,6 +152,24 @@ pub fn run() {
             commands::face::get_model_status,
             commands::face::clear_all_face_data,
             commands::face::get_photo_faces,
+            // 版本链命令
+            commands::version::get_photo_versions,
+            commands::version::link_version,
+            commands::version::unlink_version,
+            commands::version::export_final,
+            commands::version::start_export_watcher,
+            commands::version::stop_export_watcher,
+            commands::version::get_watcher_status,
+            // 造型组命令
+            commands::appearance::start_appearance_classification,
+            commands::appearance::cancel_appearance_classification,
+            commands::appearance::list_appearance_groups,
+            commands::appearance::get_appearance_group_photos,
+            commands::appearance::get_appearance_status,
+            commands::appearance::rename_appearance_group,
+            commands::appearance::merge_appearance_groups,
+            commands::appearance::delete_appearance_group,
+            commands::appearance::clear_appearance_data,
         ])
         .run(tauri::generate_context!())
         .expect("PhotoLens 运行出错");

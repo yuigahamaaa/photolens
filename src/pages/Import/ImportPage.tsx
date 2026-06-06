@@ -11,7 +11,7 @@
  * 选择来源 → 扫描 → 预览确认 → 导入 → 完成
  */
 
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import {
   Card,
   Button,
@@ -26,6 +26,7 @@ import {
 } from "antd";
 import {
   FolderOpenOutlined,
+  FolderOutlined,
   ScanOutlined,
   ImportOutlined,
   CheckCircleOutlined,
@@ -134,6 +135,19 @@ function ImportPage() {
     setImportResult(null);
   };
 
+  const handleBrowse = useCallback(async () => {
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const selected = await open({ directory: true, multiple: false });
+      if (selected) {
+        setSourcePath(selected as string);
+      }
+    } catch (err) {
+      console.error("选择文件夹失败:", err);
+    }
+  }, []);
+
+
   // 表格列定义（待导入文件列表）
   const columns = [
     {
@@ -198,12 +212,21 @@ function ImportPage() {
               type="info"
               showIcon
             />
-            <Input
-              placeholder="输入文件夹路径，如 D:\Photos 或 /Volumes/SD_CARD/DCIM"
-              value={sourcePath}
-              onChange={(e) => setSourcePath(e.target.value)}
-              size="large"
-            />
+            <div style={{ display: "flex", gap: 8 }}>
+              <Input
+                placeholder="输入文件夹路径，如 D:\Photos 或 /Volumes/SD_CARD/DCIM"
+                value={sourcePath}
+                onChange={(e) => setSourcePath(e.target.value)}
+                size="large"
+                style={{ flex: 1 }}
+              />
+              <Button icon={<FolderOutlined />} size="large" onClick={handleBrowse}>
+                浏览...
+              </Button>
+            </div>
+            <p style={{ color: "#999", fontSize: 12, margin: 0 }}>
+              也可以直接拖拽文件夹到此处
+            </p>
             <Button
               type="primary"
               icon={<ScanOutlined />}

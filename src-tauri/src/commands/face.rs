@@ -159,7 +159,7 @@ pub fn cancel_face_classification(cancel_flag: State<'_, FaceCancelFlag>) -> Res
 /// 获取所有人物列表（含统计信息）
 #[tauri::command]
 pub fn list_persons(state: State<'_, AppState>) -> Result<Vec<person_repo::PersonWithStats>, String> {
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock().map_err(|e| format!("锁获取失败: {}", e))?;
 
     // 获取人物列表
     let mut persons = person_repo::list_persons_with_stats(&conn)
@@ -199,7 +199,7 @@ pub fn get_person_photos(
     page: Option<i64>,
     page_size: Option<i64>,
 ) -> Result<serde_json::Value, String> {
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock().map_err(|e| format!("锁获取失败: {}", e))?;
     let p = page.unwrap_or(1);
     let ps = page_size.unwrap_or(50);
 
@@ -248,7 +248,7 @@ pub fn rename_person(
     person_id: i64,
     name: String,
 ) -> Result<(), String> {
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock().map_err(|e| format!("锁获取失败: {}", e))?;
     person_repo::update_person_name(&conn, person_id, &name)
         .map_err(|e| format!("重命名失败: {}", e))
 }
@@ -264,7 +264,7 @@ pub fn merge_persons(
         return Err("不能合并同一个人物".to_string());
     }
 
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock().map_err(|e| format!("锁获取失败: {}", e))?;
     person_repo::merge_persons(&conn, from_id, to_id)
         .map_err(|e| format!("合并失败: {}", e))
 }
@@ -275,7 +275,7 @@ pub fn unmerge_person(
     state: State<'_, AppState>,
     face_ids: Vec<i64>,
 ) -> Result<(), String> {
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock().map_err(|e| format!("锁获取失败: {}", e))?;
     person_repo::unmerge_faces(&conn, &face_ids)
         .map_err(|e| format!("拆分失败: {}", e))
 }
@@ -287,7 +287,7 @@ pub fn set_person_avatar(
     person_id: i64,
     photo_id: i64,
 ) -> Result<(), String> {
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock().map_err(|e| format!("锁获取失败: {}", e))?;
     person_repo::update_person_avatar(&conn, person_id, photo_id)
         .map_err(|e| format!("设置头像失败: {}", e))
 }
@@ -298,7 +298,7 @@ pub fn delete_person(
     state: State<'_, AppState>,
     person_id: i64,
 ) -> Result<(), String> {
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock().map_err(|e| format!("锁获取失败: {}", e))?;
     person_repo::delete_person(&conn, person_id)
         .map_err(|e| format!("删除人物失败: {}", e))
 }
@@ -313,7 +313,7 @@ pub fn get_face_detection_status(
     state: State<'_, AppState>,
     project_id: i64,
 ) -> Result<person_repo::FaceProcessingStatus, String> {
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock().map_err(|e| format!("锁获取失败: {}", e))?;
     person_repo::get_face_processing_status(&conn, project_id)
         .map_err(|e| format!("获取状态失败: {}", e))
 }
@@ -321,7 +321,7 @@ pub fn get_face_detection_status(
 /// 获取人脸设置
 #[tauri::command]
 pub fn get_face_settings(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock().map_err(|e| format!("锁获取失败: {}", e))?;
 
     let face_provider = crate::db::settings_repo::get_setting(&conn, "face_provider")
         .map_err(|e| e.to_string())?
@@ -343,7 +343,7 @@ pub fn update_face_settings(
     state: State<'_, AppState>,
     settings: serde_json::Value,
 ) -> Result<(), String> {
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock().map_err(|e| format!("锁获取失败: {}", e))?;
 
     if let Some(provider) = settings.get("face_provider").and_then(|v| v.as_str()) {
         crate::db::settings_repo::update_setting(&conn, "face_provider", provider)
@@ -378,7 +378,7 @@ pub fn get_model_status(app: AppHandle) -> Result<serde_json::Value, String> {
 /// 清除所有人脸数据（重新分类前调用）
 #[tauri::command]
 pub fn clear_all_face_data(state: State<'_, AppState>) -> Result<(), String> {
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock().map_err(|e| format!("锁获取失败: {}", e))?;
     person_repo::delete_all_face_data(&conn)
         .map_err(|e| format!("清除数据失败: {}", e))?;
     log::info!("已清除所有人脸数据");
@@ -391,7 +391,7 @@ pub fn get_photo_faces(
     state: State<'_, AppState>,
     photo_id: i64,
 ) -> Result<Vec<person_repo::FaceRecord>, String> {
-    let conn = state.db.lock().unwrap();
+    let conn = state.db.lock().map_err(|e| format!("锁获取失败: {}", e))?;
     person_repo::get_faces_by_photo(&conn, photo_id)
         .map_err(|e| format!("获取人脸信息失败: {}", e))
 }

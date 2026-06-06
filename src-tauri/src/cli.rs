@@ -231,7 +231,7 @@ fn cmd_open(conn: &rusqlite::Connection, path: &str, name: Option<String>) -> Re
 
 fn cmd_list(conn: &rusqlite::Connection) -> Result<serde_json::Value, String> {
     let mut stmt = conn.prepare(
-        &format!("SELECT p.id, p.name, COALESCE(p.description, '') as folder_path,
+        &format!("SELECT p.id, p.name, COALESCE(p.folder_path, '') as folder_path,
                 (SELECT COUNT(*) FROM photos WHERE project_id = p.id AND is_deleted = 0) as photo_count,
                 p.created_at
          FROM projects p ORDER BY p.updated_at DESC LIMIT {}", constants::PROJECT_LIST_LIMIT)
@@ -324,7 +324,7 @@ fn cmd_import(conn: &rusqlite::Connection, paths: Vec<String>, project_name: &st
     // 创建或获取项目
     let project_id = {
         conn.execute(
-            "INSERT INTO projects (name, description) VALUES (?1, ?2)",
+            "INSERT INTO projects (name, folder_path) VALUES (?1, ?2)",
             rusqlite::params![project_name, ""],
         ).map_err(|e| format!("创建项目失败: {}", e))?;
         conn.last_insert_rowid()

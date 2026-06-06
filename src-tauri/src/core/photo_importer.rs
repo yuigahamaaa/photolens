@@ -80,9 +80,12 @@ pub fn process_file(path: &Path, config: &ImportConfig) -> Result<ProcessedPhoto
             .ok();
         match tp {
             Some(ref path_str) => {
-                match raw_processor::generate_thumbnail(path, std::path::Path::new(path_str), config.thumb_size) {
+            match raw_processor::generate_thumbnail(path, std::path::Path::new(path_str), config.thumb_size) {
                     Ok(()) => Some(path_str.clone()),
-                    Err(_) => None,
+                    Err(e) => {
+                        log::warn!("缩略图生成失败 {:?}: {}", path, e);
+                        None
+                    }
                 }
             }
             None => None,

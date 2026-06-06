@@ -70,7 +70,7 @@ fn test_create_project_and_insert_photos() {
 
     // 创建项目
     conn.execute(
-        "INSERT INTO projects (name, description) VALUES ('测试项目', '/test/photos')",
+        "INSERT INTO projects (name, folder_path) VALUES ('测试项目', '/test/photos')",
         [],
     ).unwrap();
     let project_id = conn.last_insert_rowid();
@@ -90,7 +90,7 @@ fn test_delete_project_soft_deletes_photos() {
     let conn = setup_db();
 
     // 创建项目并插入照片
-    conn.execute("INSERT INTO projects (name, description) VALUES ('项目A', '/test/a')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('项目A', '/test/a')", []).unwrap();
     let project_id = conn.last_insert_rowid();
     insert_test_photo(&conn, project_id, "photo1.jpg", "hash_a1");
     insert_test_photo(&conn, project_id, "photo2.jpg", "hash_a2");
@@ -127,7 +127,7 @@ fn test_delete_and_reopen_same_folder() {
     let conn = setup_db();
 
     // ── 第一次打开 ──
-    conn.execute("INSERT INTO projects (name, description) VALUES ('项目A', '/test/photos')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('项目A', '/test/photos')", []).unwrap();
     let project_id_1 = conn.last_insert_rowid();
     insert_test_photo(&conn, project_id_1, "DSC0001.ARW", "hash1");
     insert_test_photo(&conn, project_id_1, "DSC0001.JPG", "hash2");
@@ -147,13 +147,13 @@ fn test_delete_and_reopen_same_folder() {
     // ── 第二次打开同一文件夹 ──
     // get_or_create_project 应该创建新项目
     let existing: Option<i64> = conn.query_row(
-        "SELECT id FROM projects WHERE description = '/test/photos'",
+        "SELECT id FROM projects WHERE folder_path = '/test/photos'",
         [],
         |row| row.get(0),
     ).ok();
     assert!(existing.is_none(), "删除后不应找到旧项目");
 
-    conn.execute("INSERT INTO projects (name, description) VALUES ('项目A', '/test/photos')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('项目A', '/test/photos')", []).unwrap();
     let project_id_2 = conn.last_insert_rowid();
 
     assert_ne!(project_id_1, project_id_2, "新项目应该有不同的 ID");
@@ -184,7 +184,7 @@ fn test_delete_and_reopen_same_folder() {
 fn test_exists_by_hash_after_soft_delete() {
     let conn = setup_db();
 
-    conn.execute("INSERT INTO projects (name, description) VALUES ('P1', '/test')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('P1', '/test')", []).unwrap();
     let pid = conn.last_insert_rowid();
     insert_test_photo(&conn, pid, "photo.jpg", "unique_hash");
 
@@ -209,7 +209,7 @@ fn test_exists_by_hash_after_soft_delete() {
 fn test_incremental_scan_skips_existing() {
     let conn = setup_db();
 
-    conn.execute("INSERT INTO projects (name, description) VALUES ('P1', '/test')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('P1', '/test')", []).unwrap();
     let pid = conn.last_insert_rowid();
 
     // 插入 2 张已有照片
@@ -243,7 +243,7 @@ fn test_reopen_photo_count_matches() {
     let photo_count = 10;
 
     // ── 第一次打开 ──
-    conn.execute("INSERT INTO projects (name, description) VALUES ('P', '/test')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('P', '/test')", []).unwrap();
     let pid1 = conn.last_insert_rowid();
     for i in 0..photo_count {
         insert_test_photo(&conn, pid1, &format!("photo{}.jpg", i), &format!("hash{}", i));
@@ -255,7 +255,7 @@ fn test_reopen_photo_count_matches() {
     conn.execute("DELETE FROM projects WHERE id = ?1", params![pid1]).unwrap();
 
     // ── 第二次打开 ──
-    conn.execute("INSERT INTO projects (name, description) VALUES ('P', '/test')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('P', '/test')", []).unwrap();
     let pid2 = conn.last_insert_rowid();
     for i in 0..photo_count {
         insert_test_photo(&conn, pid2, &format!("photo{}.jpg", i), &format!("hash{}", i));
@@ -271,13 +271,13 @@ fn test_multiple_projects_independent() {
     let conn = setup_db();
 
     // 项目 A
-    conn.execute("INSERT INTO projects (name, description) VALUES ('A', '/a')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('A', '/a')", []).unwrap();
     let pid_a = conn.last_insert_rowid();
     insert_test_photo(&conn, pid_a, "a1.jpg", "hash_a1");
     insert_test_photo(&conn, pid_a, "a2.jpg", "hash_a2");
 
     // 项目 B
-    conn.execute("INSERT INTO projects (name, description) VALUES ('B', '/b')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('B', '/b')", []).unwrap();
     let pid_b = conn.last_insert_rowid();
     insert_test_photo(&conn, pid_b, "b1.jpg", "hash_b1");
 
@@ -300,12 +300,12 @@ fn test_same_hash_cross_project() {
     let conn = setup_db();
 
     // 项目 A 有一张照片
-    conn.execute("INSERT INTO projects (name, description) VALUES ('A', '/a')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('A', '/a')", []).unwrap();
     let pid_a = conn.last_insert_rowid();
     insert_test_photo(&conn, pid_a, "shared.jpg", "same_hash");
 
     // 项目 B 试图插入同 hash 的照片
-    conn.execute("INSERT INTO projects (name, description) VALUES ('B', '/b')", []).unwrap();
+    conn.execute("INSERT INTO projects (name, folder_path) VALUES ('B', '/b')", []).unwrap();
     let pid_b = conn.last_insert_rowid();
 
     // exists_by_hash 应该返回 true（跨项目检查）

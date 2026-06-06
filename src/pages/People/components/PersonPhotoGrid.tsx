@@ -3,8 +3,8 @@
  * 展示选中人物的所有照片，支持分页和右键菜单
  */
 
-import { useState } from "react";
-import { Pagination, Dropdown, Empty, Image } from "antd";
+import { useState, useCallback } from "react";
+import { Pagination, Dropdown, Empty, Image, Button } from "antd";
 import {
   UserOutlined,
   StarFilled,
@@ -31,6 +31,38 @@ function PersonPhotoGrid({
 }: PersonPhotoGridProps) {
   const [previewVisible, setPreviewVisible] = useState(false);
   const [previewIndex, setPreviewIndex] = useState(0);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+
+  const toggleSelect = useCallback((id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const selectAll = useCallback(() => {
+    setSelectedIds(new Set(photos.map((p) => p.id)));
+  }, [photos]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+  }, []);
+
+  const exitSelectMode = useCallback(() => {
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  }, []);
+
+  const handleBatchSetAvatar = useCallback(() => {
+    const first = selectedIds.values().next().value;
+    if (first !== undefined) {
+      onSetAvatar(first);
+    }
+    exitSelectMode();
+  }, [selectedIds, onSetAvatar, exitSelectMode]);
 
   if (photos.length === 0 && total === 0) {
     return (
@@ -66,16 +98,43 @@ function PersonPhotoGrid({
 
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
-      {/* 照片数量信息 */}
+      {/* 顶部工具栏 */}
       <div
         style={{
-          color: colors.textSecondary,
-          fontSize: 13,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
           marginBottom: 12,
           padding: "0 4px",
         }}
       >
-        共 {total} 张照片
+        {selectMode ? (
+          <>
+            <span style={{ color: colors.textSecondary, fontSize: 13 }}>
+              已选 {selectedIds.size} 张
+            </span>
+            <div style={{ display: "flex", gap: 8 }}>
+              <Button size="small" onClick={selectAll}>全选</Button>
+              <Button size="small" onClick={clearSelection}>取消选择</Button>
+              <Button
+                size="small"
+                type="primary"
+                disabled={selectedIds.size === 0}
+                onClick={handleBatchSetAvatar}
+              >
+                设为头像
+              </Button>
+              <Button size="small" onClick={exitSelectMode}>取消</Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <span style={{ color: colors.textSecondary, fontSize: 13 }}>
+              共 {total} 张照片
+            </span>
+            <Button size="small" onClick={() => setSelectMode(true)}>选择</Button>
+          </>
+        )}
       </div>
 
       {/* 照片网格 */}
@@ -89,7 +148,9 @@ function PersonPhotoGrid({
           padding: "0 4px 16px",
         }}
       >
-        {photos.map((photo, index) => (
+        {photos.map((photo, index) => {
+          const isSelected = selectedIds.has(photo.id);
+          return (
           <Dropdown
             key={photo.id}
             menu={handleContextMenu(photo)}
@@ -97,8 +158,12 @@ function PersonPhotoGrid({
           >
             <div
               onClick={() => {
-                setPreviewIndex(index);
-                setPreviewVisible(true);
+                if (selectMode) {
+                  toggleSelect(photo.id);
+                } else {
+                  setPreviewIndex(index);
+                  setPreviewVisible(true);
+                }
               }}
               style={{
                 position: "relative",
@@ -107,7 +172,7 @@ function PersonPhotoGrid({
                 overflow: "hidden",
                 cursor: "pointer",
                 backgroundColor: colors.bgContent,
-                border: `1px solid ${colors.border}`,
+                border: `1px solid ${selectMode && isSelected ? colors.primary : colors.border}`,
                 transition: "transform 0.15s, box-shadow 0.15s",
               }}
               onMouseEnter={(e) => {
@@ -119,6 +184,32 @@ function PersonPhotoGrid({
                 e.currentTarget.style.boxShadow = "none";
               }}
             >
+              {selectMode && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: 6,
+                    left: 6,
+                    zIndex: 2,
+                    width: 20,
+                    height: 20,
+                    borderRadius: "50%",
+                    border: `2px solid ${isSelected ? colors.primary : "rgba(255,255,255,0.4)"}`,
+                    background: isSelected ? colors.primary : "rgba(0,0,0,0.3)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    transition: "all 0.15s",
+                  }}
+                >
+                  {isSelected && (
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                      <path d="M2.5 6L5 8.5L9.5 3.5" stroke="#000" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </div>
+              )}
+
               {photo.thumbnail_data ? (
                 <img
                   src={photo.thumbnail_data}
@@ -201,7 +292,8 @@ function PersonPhotoGrid({
               )}
             </div>
           </Dropdown>
-        ))}
+          );
+        })}
       </div>
 
       {/* 分页 */}

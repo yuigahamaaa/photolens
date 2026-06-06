@@ -18,6 +18,7 @@ fn models_dir() -> std::path::PathBuf {
 }
 
 /// 检查模型和测试照片是否存在
+#[ignore = "requires ONNX models not bundled in repo; run manually with: cargo test --test face_benchmark -- --include-ignored"]
 #[test]
 fn check_test_resources() {
     let photos = test_photos_dir();

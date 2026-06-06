@@ -4,17 +4,17 @@ use rusqlite::Connection;
 
 /// 获取或创建项目，返回项目 ID
 ///
-/// 查找顺序：先按 folder_path（description 字段）查找，再按 name 查找
+/// 查找顺序：先按 folder_path 查找，再按 name 查找
 /// 找到则更新时间戳并返回已有 ID，否则创建新项目
 pub fn get_or_create_project(
     conn: &Connection,
     name: &str,
     folder_path: &str,
 ) -> Result<i64, String> {
-    // 先按文件夹路径查找（非空时）
+    // 先按 folder_path 查找（非空时）
     if !folder_path.is_empty() {
         let by_path: Option<i64> = conn.query_row(
-            "SELECT id FROM projects WHERE description = ?1",
+            "SELECT id FROM projects WHERE folder_path = ?1",
             rusqlite::params![folder_path],
             |row| row.get(0),
         ).ok();
@@ -43,9 +43,9 @@ pub fn get_or_create_project(
         return Ok(id);
     }
 
-    // 创建新项目，用 description 字段存储文件夹路径
+    // 创建新项目，folder_path 字段存储文件夹路径
     conn.execute(
-        "INSERT INTO projects (name, description) VALUES (?1, ?2)",
+        "INSERT INTO projects (name, folder_path) VALUES (?1, ?2)",
         rusqlite::params![name, folder_path],
     ).map_err(|e| format!("创建项目失败: {}", e))?;
 

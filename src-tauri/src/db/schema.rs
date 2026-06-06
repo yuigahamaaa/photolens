@@ -29,6 +29,12 @@ pub fn run_migrations(conn: &Connection) -> Result<(), Box<dyn std::error::Error
         (1, "init_schema", include_str!("../../migrations/001_init.sql")),
         (2, "fix_filepath_unique", include_str!("../../migrations/002_fix_filepath_unique.sql")),
         (3, "face_indexes", include_str!("../../migrations/003_face_indexes.sql")),
+        (4, "version_chains", include_str!("../../migrations/004_version_chains.sql")),
+        (5, "project_folder_path", include_str!("../../migrations/005_project_folder_path.sql")),
+        (6, "version_number_unique", include_str!("../../migrations/006_version_number_unique.sql")),
+        (7, "normalized_stem", include_str!("../../migrations/007_normalized_stem.sql")),
+        (8, "photo_modified_at", include_str!("../../migrations/008_photo_modified_at.sql")),
+        (9, "appearance_groups", include_str!("../../migrations/009_appearance_groups.sql")),
     ];
 
     for (version, name, sql) in migrations {
@@ -40,6 +46,40 @@ pub fn run_migrations(conn: &Connection) -> Result<(), Box<dyn std::error::Error
                 [version.to_string(), name.to_string()],
             )?;
         }
+    }
+
+    // 回填 normalized_stem：仅处理为 NULL 的行，用 Rust rfind('.') 确保与 INSERT 逻辑一致
+    backfill_normalized_stem(conn)?;
+
+    Ok(())
+}
+
+/// 回填 normalized_stem 列（幂等，只处理 NULL 行）
+/// SQL 无法可靠地找最后一个 '.'，所以在 Rust 中做
+fn backfill_normalized_stem(conn: &Connection) -> Result<(), Box<dyn std::error::Error>> {
+    let rows: Vec<(i64, String)> = {
+        let mut stmt = conn.prepare("SELECT id, filename FROM photos WHERE normalized_stem IS NULL")?;
+        let result: Vec<(i64, String)> = stmt.query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?
+        .filter_map(|r| r.ok())
+        .collect();
+        result
+    };
+
+    if rows.is_empty() {
+        return Ok(());
+    }
+
+    log::info!("回填 normalized_stem: {} 张照片", rows.len());
+    let mut update = conn.prepare("UPDATE photos SET normalized_stem = ?1 WHERE id = ?2")?;
+    for (id, filename) in &rows {
+        let lower = filename.to_lowercase();
+        let stem = match lower.rfind('.') {
+            Some(pos) if pos > 0 => &lower[..pos],
+            _ => &lower,
+        };
+        update.execute(rusqlite::params![stem, id])?;
     }
 
     Ok(())

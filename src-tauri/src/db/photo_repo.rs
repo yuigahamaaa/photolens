@@ -61,21 +61,35 @@ pub struct GalleryResult {
     pub size: u32,
 }
 
+fn compute_normalized_stem(filename: &str) -> String {
+    let lower = filename.to_lowercase();
+    match lower.rfind('.') {
+        Some(pos) if pos > 0 => lower[..pos].to_string(),
+        _ => lower,
+    }
+}
+
 /// 插入照片记录
 pub fn insert_photo(conn: &Connection, photo: &Photo) -> Result<i64, rusqlite::Error> {
+    let normalized_stem = compute_normalized_stem(&photo.filename);
+    let modified_at = std::fs::metadata(&photo.filepath)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64);
     conn.execute(
         "INSERT INTO photos (
             filename, filepath, file_type, file_size, hash,
             camera_brand, camera_model, lens_model,
             shot_at, width, height, iso, aperture, shutter_speed, focal_length,
             paired_id, project_id, source_type, source_path, import_batch, thumbnail_path,
-            is_deleted, is_favorite, rating
+            is_deleted, is_favorite, rating, normalized_stem, modified_at
         ) VALUES (
             ?1, ?2, ?3, ?4, ?5,
             ?6, ?7, ?8,
             ?9, ?10, ?11, ?12, ?13, ?14, ?15,
             ?16, ?17, ?18, ?19, ?20, ?21,
-            ?22, ?23, ?24
+            ?22, ?23, ?24, ?25, ?26
         )",
         params![
             photo.filename, photo.filepath, photo.file_type, photo.file_size, photo.hash,
@@ -84,7 +98,7 @@ pub fn insert_photo(conn: &Connection, photo: &Photo) -> Result<i64, rusqlite::E
             photo.shutter_speed, photo.focal_length,
             photo.paired_id, photo.project_id, photo.source_type, photo.source_path,
             photo.import_batch, photo.thumbnail_path,
-            photo.is_deleted, photo.is_favorite, photo.rating,
+            photo.is_deleted, photo.is_favorite, photo.rating, normalized_stem, modified_at,
         ],
     )?;
     Ok(conn.last_insert_rowid())
@@ -112,6 +126,44 @@ pub fn exists_by_hash(conn: &Connection, hash: &str) -> Result<bool, rusqlite::E
         |row| row.get(0),
     )?;
     Ok(count > 0)
+}
+
+/// 快速去重检查：根据 filepath + file_size + modified_at 判断文件是否已入库
+/// 避免对重复扫描的文件重新计算 hash
+pub fn exists_by_path_size_mtime(
+    conn: &Connection,
+    filepath: &str,
+    file_size: i64,
+    modified_at: i64,
+) -> Result<bool, rusqlite::Error> {
+    let count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM photos WHERE filepath = ?1 AND file_size = ?2 AND modified_at = ?3 AND is_deleted = 0",
+        params![filepath, file_size, modified_at],
+        |row| row.get(0),
+    )?;
+    Ok(count > 0)
+}
+
+/// 更新照片的配对 ID（RAW-JPG 配对）
+/// 按 filepath 更新已有照片的内容字段（用于外部修改文件后的重新扫描）
+pub fn update_photo_by_filepath(
+    conn: &Connection,
+    filepath: &str,
+    hash: &str,
+    file_size: i64,
+    thumbnail_path: &Option<String>,
+) -> Result<(), rusqlite::Error> {
+    let modified_at = std::fs::metadata(filepath)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64);
+    conn.execute(
+        "UPDATE photos SET hash = ?1, file_size = ?2, thumbnail_path = ?3, modified_at = ?4, updated_at = CURRENT_TIMESTAMP
+         WHERE filepath = ?5 AND is_deleted = 0",
+        params![hash, file_size, thumbnail_path, modified_at, filepath],
+    )?;
+    Ok(())
 }
 
 /// 更新照片的配对 ID（RAW-JPG 配对）
@@ -321,7 +373,7 @@ pub struct GalleryStats {
 }
 
 /// 从数据库行构造 Photo 结构体（消除重复的 row mapping 代码）
-fn photo_from_row(row: &rusqlite::Row) -> Result<Photo, rusqlite::Error> {
+pub fn photo_from_row(row: &rusqlite::Row) -> Result<Photo, rusqlite::Error> {
     Ok(Photo {
         id: row.get(0)?,
         filename: row.get(1)?,
@@ -397,7 +449,7 @@ mod tests {
     }
 
     fn create_project(conn: &Connection, name: &str) -> i64 {
-        conn.execute("INSERT INTO projects (name, description) VALUES (?1, '')", params![name]).unwrap();
+        conn.execute("INSERT INTO projects (name) VALUES (?1)", params![name]).unwrap();
         conn.last_insert_rowid()
     }
 

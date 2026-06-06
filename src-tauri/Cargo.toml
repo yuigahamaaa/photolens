@@ -13,11 +13,11 @@ name = "app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.5.6", features = [] }
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # Tauri 框架
-tauri = { version = "2.10.3", features = ["devtools"] }
+tauri = { version = "2.11", features = ["devtools"] }
 tauri-plugin-log = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
@@ -99,9 +99,13 @@ clap = { version = "4", features = ["derive"] }
 axum = "0.7"
 tokio-util = "0.7"
 
-# ONNX Runtime 推理引擎（跨平台，自动选择最优后端）
-ort = { version = "2.0.0-rc.12", features = ["download-binaries"] }
-
 # 平台专有依赖
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
+ort = { version = "2.0.0-rc.12", features = ["download-binaries", "directml"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+ort = { version = "2.0.0-rc.12", features = ["download-binaries"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ort = { version = "2.0.0-rc.12", features = ["download-binaries"] }
