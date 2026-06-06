@@ -35,6 +35,7 @@ pub fn run_migrations(conn: &Connection) -> Result<(), Box<dyn std::error::Error
         (7, "normalized_stem", include_str!("../../migrations/007_normalized_stem.sql")),
         (8, "photo_modified_at", include_str!("../../migrations/008_photo_modified_at.sql")),
         (9, "appearance_groups", include_str!("../../migrations/009_appearance_groups.sql")),
+        (10, "version_tree", include_str!("../../migrations/010_version_tree.sql")),
     ];
 
     for (version, name, sql) in migrations {
