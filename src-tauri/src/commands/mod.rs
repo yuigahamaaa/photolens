@@ -9,3 +9,4 @@ pub mod project;
 pub mod face;
 pub mod version;
 pub mod appearance;
+pub mod editing;
