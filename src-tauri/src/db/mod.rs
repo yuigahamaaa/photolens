@@ -8,6 +8,7 @@ pub mod person_repo;
 pub mod settings_repo;
 pub mod version_repo;
 pub mod appearance_repo;
+pub mod edit_session_repo;
 
 use rusqlite::Connection;
 use std::path::Path;
