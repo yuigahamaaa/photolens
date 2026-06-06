@@ -170,6 +170,15 @@ pub fn run() {
             commands::appearance::merge_appearance_groups,
             commands::appearance::delete_appearance_group,
             commands::appearance::clear_appearance_data,
+            // 版本树/编辑会话命令
+            commands::editing::get_version_graph,
+            commands::editing::start_edit_session,
+            commands::editing::complete_edit_session,
+            commands::editing::cancel_edit_session,
+            commands::editing::checkout_version,
+            commands::editing::create_branch_from_version,
+            commands::editing::mark_version_final,
+            commands::editing::list_open_edit_sessions,
         ])
         .run(tauri::generate_context!())
         .expect("PhotoLens 运行出错");
