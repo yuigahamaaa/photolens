@@ -11,3 +11,4 @@ pub mod app_finder;
 pub mod photo_importer;
 pub mod version_tracker;
 pub mod export_watcher;
+pub mod snapshot_store;
