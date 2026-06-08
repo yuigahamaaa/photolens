@@ -13,6 +13,9 @@ use crate::AppState;
 use crate::core::{source_scanner, app_finder, photo_importer};
 use crate::db::{photo_repo, settings_repo};
 use crate::constants;
+use crate::services::project_split_service::{
+    CreateProjectsFromAppearanceGroupsRequest, SplitProjectsResult,
+};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use rayon::prelude::*;
@@ -445,6 +448,25 @@ pub fn list_installed_apps() -> Result<Vec<InstalledAppInfo>, String> {
         path: app.path.map(|p| p.to_string_lossy().to_string()),
         version: app.version,
     }).collect())
+}
+
+#[tauri::command]
+pub async fn create_projects_from_appearance_groups(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: CreateProjectsFromAppearanceGroupsRequest,
+) -> Result<SplitProjectsResult, String> {
+    let state_clone = state.inner().clone();
+    let app_clone = app.clone();
+    tokio::task::spawn_blocking(move || {
+        let db = state_clone.db.lock().map_err(|e| format!("数据库锁获取失败: {}", e))?;
+        let result = crate::services::project_split_service::create_projects_from_appearance_groups_core(&db, &request)?;
+        drop(db);
+        for project in &result.created_projects {
+            let _ = scan_project_impl(&state_clone, project.project_id, &app_clone);
+        }
+        Ok(result)
+    }).await.map_err(|e| format!("拆分项目任务失败: {}", e))?
 }
 
 /// 已安装应用信息

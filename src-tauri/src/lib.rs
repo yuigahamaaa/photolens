@@ -134,6 +134,7 @@ pub fn run() {
             commands::project::list_projects,
             commands::project::open_with,
             commands::project::delete_project,
+            commands::project::create_projects_from_appearance_groups,
             commands::project::search_installed_apps,
             commands::project::list_installed_apps,
             // 人脸识别命令
@@ -179,6 +180,8 @@ pub fn run() {
             commands::editing::create_branch_from_version,
             commands::editing::mark_version_final,
             commands::editing::list_open_edit_sessions,
+            commands::editing::list_edit_candidates,
+            commands::editing::confirm_edit_candidate,
         ])
         .run(tauri::generate_context!())
         .expect("PhotoLens 运行出错");
