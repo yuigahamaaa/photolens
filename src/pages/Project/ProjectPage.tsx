@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Card, Button, List, Empty, message, Input, Modal, Popconfirm, Spin } from "antd";
-import { CameraOutlined, ClockCircleOutlined, SyncOutlined, DeleteOutlined } from "@ant-design/icons";
+import { CameraOutlined, ClockCircleOutlined, SyncOutlined, DeleteOutlined, ScissorOutlined } from "@ant-design/icons";
 import { projectService, ProjectInfo } from "../../services/projectService";
 import { useAppStore } from "../../stores/appStore";
 import { colors, cardStyle as cardStyleBase, openFolderCardStyle } from "../../styles/theme";
@@ -133,6 +133,23 @@ function ProjectPage() {
           选择拍摄目录或任意包含照片的文件夹
         </p>
       </div>
+
+      <Card style={{ ...cardStyleBase, borderRadius: 10, marginTop: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <div>
+            <div style={{ color: colors.textPrimary, fontSize: 13, fontWeight: 500, display: "flex", alignItems: "center", gap: 8 }}>
+              <ScissorOutlined style={{ color: colors.primary }} />
+              从分类结果创建项目
+            </div>
+            <div style={{ color: colors.textMuted, fontSize: 12, marginTop: 4 }}>
+              先打开总文件夹并完成造型分类，再按组批量创建新项目。
+            </div>
+          </div>
+          <Button type="default" onClick={handleOpenFolder}>
+            打开总文件夹
+          </Button>
+        </div>
+      </Card>
 
       <Card
         title={

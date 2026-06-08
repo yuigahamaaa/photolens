@@ -402,4 +402,193 @@ mod tests {
         assert!(source_file.exists());
         assert!(output_root.join("源项目-造型A").join("a.jpg").exists());
     }
+
+    #[test]
+    fn sanitize_project_name_handles_whitespace_only() {
+        assert_eq!(sanitize_project_name("   "), "untitled");
+        assert_eq!(sanitize_project_name("\t\n"), "untitled");
+    }
+
+    #[test]
+    fn sanitize_project_name_preserves_unicode() {
+        assert_eq!(sanitize_project_name("漫展_初音ミク"), "漫展_初音ミク");
+        assert_eq!(sanitize_project_name(" café ☕ "), "café ☕");
+    }
+
+    #[test]
+    fn sanitize_project_name_strips_edge_dots_and_underscores() {
+        assert_eq!(sanitize_project_name("...foo..."), "foo");
+        assert_eq!(sanitize_project_name("___bar___"), "bar");
+        assert_eq!(sanitize_project_name("._._.x._._."), "x");
+        assert_eq!(sanitize_project_name("..."), "untitled");
+    }
+
+    #[test]
+    fn plan_group_target_falls_back_to_group_id_when_no_name() {
+        let root = std::env::temp_dir().join("photolens_split_fallback_test");
+        let mut used = HashSet::new();
+        let result = plan_group_target(&root, "源项目", 42, None, &mut used).unwrap();
+        assert_eq!(result.project_name, "源项目-造型组42");
+    }
+
+    #[test]
+    fn plan_group_target_falls_back_when_name_is_blank() {
+        let root = std::env::temp_dir().join("photolens_split_blank_name_test");
+        let mut used = HashSet::new();
+        let r1 = plan_group_target(&root, "源项目", 5, Some(""), &mut used).unwrap();
+        assert_eq!(r1.project_name, "源项目-造型组5");
+        let r2 = plan_group_target(&root, "源项目", 6, Some("   "), &mut used).unwrap();
+        assert_eq!(r2.project_name, "源项目-造型组6");
+    }
+
+    #[test]
+    fn collect_group_photos_returns_empty_for_all_deleted() {
+        let conn = setup_db();
+        let pid = create_project(&conn, "P", "/src");
+        insert_photo_no_paired(&conn, 1, pid, "d.jpg", "/src/d.jpg", "jpg", true);
+        let gid = insert_group_with_detection(&conn, pid, 1);
+        let photos = collect_group_photos_with_pairs(&conn, gid).unwrap();
+        assert!(photos.is_empty());
+    }
+
+    #[test]
+    fn collect_group_photos_no_paired_returns_single() {
+        let conn = setup_db();
+        let pid = create_project(&conn, "P", "/src");
+        insert_photo_no_paired(&conn, 10, pid, "solo.jpg", "/src/solo.jpg", "jpg", false);
+        let gid = insert_group_with_detection(&conn, pid, 10);
+        let photos = collect_group_photos_with_pairs(&conn, gid).unwrap();
+        assert_eq!(photos.len(), 1);
+        assert_eq!(photos[0].id, 10);
+    }
+
+    #[test]
+    fn split_move_mode_moves_file_and_source_gone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source_dir = tmp.path().join("src_move");
+        let output_root = tmp.path().join("out_move");
+        std::fs::create_dir_all(&source_dir).unwrap();
+        std::fs::create_dir_all(&output_root).unwrap();
+        let src_file = source_dir.join("m.jpg");
+        std::fs::write(&src_file, b"move me").unwrap();
+        let conn = setup_db();
+        let spid = create_project(&conn, "源", source_dir.to_str().unwrap());
+        insert_photo_record(&conn, 1, spid, "m.jpg", src_file.to_str().unwrap(), "jpg", None, false);
+        let gid = insert_group_with_detection(&conn, spid, 1);
+        let req = CreateProjectsFromAppearanceGroupsRequest {
+            source_project_id: spid, group_ids: vec![gid],
+            output_root: output_root.to_string_lossy().to_string(),
+            file_mode: SplitFileMode::Move, naming_template: None, overwrite_existing: Some(false),
+        };
+        let result = create_projects_from_appearance_groups_core(&conn, &req).unwrap();
+        assert_eq!(result.created_projects.len(), 1);
+        assert_eq!(result.moved_files, 1);
+        assert_eq!(result.copied_files, 0);
+        assert!(!src_file.exists());
+        assert!(output_root.join("源-造型A").join("m.jpg").exists());
+    }
+
+    #[test]
+    fn split_project_only_creates_project_without_copying() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source_dir = tmp.path().join("src_po");
+        let output_root = tmp.path().join("out_po");
+        std::fs::create_dir_all(&source_dir).unwrap();
+        std::fs::create_dir_all(&output_root).unwrap();
+        let src_file = source_dir.join("p.jpg");
+        std::fs::write(&src_file, b"photo").unwrap();
+        let conn = setup_db();
+        let spid = create_project(&conn, "源PO", source_dir.to_str().unwrap());
+        insert_photo_record(&conn, 1, spid, "p.jpg", src_file.to_str().unwrap(), "jpg", None, false);
+        let gid = insert_group_with_detection(&conn, spid, 1);
+        let req = CreateProjectsFromAppearanceGroupsRequest {
+            source_project_id: spid, group_ids: vec![gid],
+            output_root: output_root.to_string_lossy().to_string(),
+            file_mode: SplitFileMode::ProjectOnly, naming_template: None, overwrite_existing: Some(false),
+        };
+        let result = create_projects_from_appearance_groups_core(&conn, &req).unwrap();
+        assert_eq!(result.created_projects.len(), 1);
+        assert_eq!(result.copied_files, 0);
+        assert_eq!(result.moved_files, 0);
+        assert!(src_file.exists());
+        assert!(!output_root.join("源PO-造型A").join("p.jpg").exists());
+    }
+
+    #[test]
+    fn split_empty_group_ids_returns_error() {
+        let conn = setup_db();
+        let req = CreateProjectsFromAppearanceGroupsRequest {
+            source_project_id: 1, group_ids: vec![],
+            output_root: "/tmp/nope".to_string(),
+            file_mode: SplitFileMode::Copy, naming_template: None, overwrite_existing: None,
+        };
+        let err = create_projects_from_appearance_groups_core(&conn, &req).unwrap_err();
+        assert!(err.contains("至少一个"));
+    }
+
+    #[test]
+    fn split_skip_existing_when_overwrite_false() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src_exist.jpg");
+        let dest = tmp.path().join("dest_exist.jpg");
+        std::fs::write(&src, b"new content").unwrap();
+        std::fs::write(&dest, b"old content").unwrap();
+        let r1 = copy_or_move_file(&src, &dest, &SplitFileMode::Copy, false);
+        assert!(matches!(r1, Ok(FileAction::Skipped)));
+        assert_eq!(std::fs::read(&dest).unwrap(), b"old content");
+        let r2 = copy_or_move_file(&src, &dest, &SplitFileMode::Copy, true);
+        assert!(matches!(r2, Ok(FileAction::Copied)));
+        assert_eq!(std::fs::read(&dest).unwrap(), b"new content");
+    }
+
+    #[test]
+    fn split_multi_group_one_failure_does_not_stop_others() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source_dir = tmp.path().join("src_multi");
+        let output_root = tmp.path().join("out_multi");
+        std::fs::create_dir_all(&source_dir).unwrap();
+        std::fs::create_dir_all(&output_root).unwrap();
+        let f1 = source_dir.join("ok.jpg");
+        std::fs::write(&f1, b"ok").unwrap();
+        let conn = setup_db();
+        let spid = create_project(&conn, "多组", source_dir.to_str().unwrap());
+        insert_photo_record(&conn, 1, spid, "ok.jpg", f1.to_str().unwrap(), "jpg", None, false);
+        insert_photo_record(&conn, 2, spid, "missing.jpg", "/nonexistent/missing.jpg", "jpg", None, false);
+        let gid_ok = insert_group_with_detection(&conn, spid, 1);
+        conn.execute("INSERT INTO appearance_groups (project_id, name, detection_method) VALUES (?1, '坏组', 'test')", rusqlite::params![spid]).unwrap();
+        let gid_bad = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO person_detections (photo_id, group_id, bbox_x, bbox_y, bbox_w, bbox_h, confidence, is_primary, has_face) VALUES (?1, ?2, 0, 0, 100, 100, 0.9, 1, 0)",
+            rusqlite::params![2, gid_bad],
+        ).unwrap();
+        let req = CreateProjectsFromAppearanceGroupsRequest {
+            source_project_id: spid, group_ids: vec![gid_ok, gid_bad],
+            output_root: output_root.to_string_lossy().to_string(),
+            file_mode: SplitFileMode::Copy, naming_template: None, overwrite_existing: Some(false),
+        };
+        let result = create_projects_from_appearance_groups_core(&conn, &req).unwrap();
+        assert_eq!(result.created_projects.len(), 1);
+        assert_eq!(result.copied_files, 1);
+        assert_eq!(result.failed_files, 1);
+        assert!(!result.errors.is_empty());
+    }
+
+    #[test]
+    fn split_group_with_no_photos_skips_project_creation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let output_root = tmp.path().join("out_empty_grp");
+        std::fs::create_dir_all(&output_root).unwrap();
+        let conn = setup_db();
+        let spid = create_project(&conn, "空组", "/src_empty");
+        conn.execute("INSERT INTO appearance_groups (project_id, name, detection_method) VALUES (?1, '空组', 'test')", rusqlite::params![spid]).unwrap();
+        let empty_gid = conn.last_insert_rowid();
+        let req = CreateProjectsFromAppearanceGroupsRequest {
+            source_project_id: spid, group_ids: vec![empty_gid],
+            output_root: output_root.to_string_lossy().to_string(),
+            file_mode: SplitFileMode::Copy, naming_template: None, overwrite_existing: Some(false),
+        };
+        let result = create_projects_from_appearance_groups_core(&conn, &req).unwrap();
+        assert_eq!(result.created_projects.len(), 0);
+        assert_eq!(result.total_files, 0);
+    }
 }
