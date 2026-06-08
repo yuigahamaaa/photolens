@@ -31,6 +31,42 @@ export interface ScanProjectResult {
   failed: number;
 }
 
+export type SplitFileMode = "copy" | "move" | "project_only";
+
+export interface CreateProjectsFromAppearanceGroupsRequest {
+  source_project_id: number;
+  group_ids: number[];
+  output_root: string;
+  file_mode: SplitFileMode;
+  naming_template?: string;
+  overwrite_existing?: boolean;
+}
+
+export interface SplitProjectResultItem {
+  group_id: number;
+  project_id: number;
+  project_name: string;
+  folder_path: string;
+  photo_count: number;
+}
+
+export interface SplitProjectError {
+  group_id: number | null;
+  file_path: string | null;
+  message: string;
+}
+
+export interface SplitProjectsResult {
+  source_project_id: number;
+  created_projects: SplitProjectResultItem[];
+  total_files: number;
+  copied_files: number;
+  moved_files: number;
+  skipped_files: number;
+  failed_files: number;
+  errors: SplitProjectError[];
+}
+
 export const projectService = {
   /** 打开文件夹作为项目 */
   async openProject(folderPath: string, projectName?: string): Promise<ProjectInfo> {
@@ -61,5 +97,11 @@ export const projectService = {
       filePath,
       appPath: appPath ?? null,
     });
+  },
+
+  async createProjectsFromAppearanceGroups(
+    request: CreateProjectsFromAppearanceGroupsRequest
+  ): Promise<SplitProjectsResult> {
+    return invoke<SplitProjectsResult>("create_projects_from_appearance_groups", { request });
   },
 };

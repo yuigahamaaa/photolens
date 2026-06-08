@@ -5,11 +5,13 @@
 import { create } from "zustand";
 import { listen } from "@tauri-apps/api/event";
 import { appearanceService, AppearanceGroup, AppearanceStatus, AppearanceProgressEvent, AppearanceCompletedEvent } from "../services/appearanceService";
+import type { PhotoSummary } from "../services/faceService";
 
 interface AppearanceState {
   groups: AppearanceGroup[];
+  currentProjectId: number | null;
   selectedGroupId: number | null;
-  groupPhotoIds: number[];
+  groupPhotos: PhotoSummary[];
   groupPhotoTotal: number;
   groupPhotoPage: number;
   isProcessing: boolean;
@@ -26,29 +28,34 @@ interface AppearanceState {
   mergeGroups: (sourceIds: number[], targetId: number) => Promise<void>;
   deleteGroup: (groupId: number) => Promise<void>;
   clearData: (projectId: number) => Promise<void>;
+  selectedGroupIdsForSplit: number[];
+  toggleGroupForSplit: (groupId: number) => void;
+  clearGroupSplitSelection: () => void;
 }
 
 export const useAppearanceStore = create<AppearanceState>()((set, get) => ({
   groups: [],
+  currentProjectId: null,
   selectedGroupId: null,
-  groupPhotoIds: [],
+  groupPhotos: [],
   groupPhotoTotal: 0,
   groupPhotoPage: 1,
   isProcessing: false,
   progress: null,
   status: null,
+  selectedGroupIdsForSplit: [],
 
   loadGroups: async (projectId) => {
     try {
       const groups = await appearanceService.listGroups(projectId);
-      set({ groups });
+      set({ groups, currentProjectId: projectId });
     } catch (err) {
       console.error("加载造型组失败:", err);
     }
   },
 
   selectGroup: (groupId) => {
-    set({ selectedGroupId: groupId, groupPhotoIds: [], groupPhotoTotal: 0, groupPhotoPage: 1 });
+    set({ selectedGroupId: groupId, groupPhotos: [], groupPhotoTotal: 0, groupPhotoPage: 1 });
     if (groupId !== null) {
       get().loadGroupPhotos(groupId);
     }
@@ -56,15 +63,19 @@ export const useAppearanceStore = create<AppearanceState>()((set, get) => ({
 
   loadGroupPhotos: async (groupId, page = 1) => {
     try {
-      const [photoIds, total] = await appearanceService.getGroupPhotos(groupId, page, 50);
-      set({ groupPhotoIds: photoIds, groupPhotoTotal: total, groupPhotoPage: page });
+      const result = await appearanceService.getGroupPhotos(groupId, page, 50);
+      set({
+        groupPhotos: result.photos,
+        groupPhotoTotal: result.total,
+        groupPhotoPage: result.page,
+      });
     } catch (err) {
       console.error("加载造型组照片失败:", err);
     }
   },
 
   startClassification: async (projectId) => {
-    set({ isProcessing: true, progress: null });
+    set({ isProcessing: true, progress: null, currentProjectId: projectId });
     try {
       await appearanceService.startClassification(projectId);
     } catch (err) {
@@ -94,27 +105,58 @@ export const useAppearanceStore = create<AppearanceState>()((set, get) => ({
 
   renameGroup: async (groupId, name) => {
     await appearanceService.renameGroup(groupId, name);
-    await get().loadGroups(get().groups[0]?.project_id ?? 0);
+    const projectId = get().currentProjectId;
+    if (projectId !== null) {
+      await get().loadGroups(projectId);
+    }
   },
 
   mergeGroups: async (sourceIds, targetId) => {
     await appearanceService.mergeGroups(sourceIds, targetId);
-    const group = get().groups.find(g => g.id === targetId);
-    if (group) await get().loadGroups(group.project_id);
+    const projectId = get().currentProjectId;
+    if (projectId !== null) {
+      await get().loadGroups(projectId);
+    }
+    if (get().selectedGroupId === targetId) {
+      await get().loadGroupPhotos(targetId, 1);
+    }
   },
 
   deleteGroup: async (groupId) => {
     await appearanceService.deleteGroup(groupId);
-    const group = get().groups.find(g => g.id === groupId);
-    if (group) await get().loadGroups(group.project_id);
+    const projectId = get().currentProjectId;
+    if (projectId !== null) {
+      await get().loadGroups(projectId);
+    }
     if (get().selectedGroupId === groupId) {
-      set({ selectedGroupId: null, groupPhotoIds: [], groupPhotoTotal: 0 });
+      set({ selectedGroupId: null, groupPhotos: [], groupPhotoTotal: 0 });
     }
   },
 
   clearData: async (projectId) => {
     await appearanceService.clearData(projectId);
-    set({ groups: [], selectedGroupId: null, groupPhotoIds: [], groupPhotoTotal: 0, groupPhotoPage: 1, status: null });
+    set({
+      groups: [],
+      currentProjectId: projectId,
+      selectedGroupId: null,
+      groupPhotos: [],
+      groupPhotoTotal: 0,
+      groupPhotoPage: 1,
+      status: null,
+      selectedGroupIdsForSplit: [],
+    });
+  },
+
+  toggleGroupForSplit: (groupId) => {
+    const current = get().selectedGroupIdsForSplit;
+    const next = current.includes(groupId)
+      ? current.filter((id) => id !== groupId)
+      : [...current, groupId];
+    set({ selectedGroupIdsForSplit: next });
+  },
+
+  clearGroupSplitSelection: () => {
+    set({ selectedGroupIdsForSplit: [] });
   },
 }));
 
@@ -135,10 +177,13 @@ export function initAppearanceEventListeners() {
     useAppearanceStore.setState({ isProcessing: false, progress: null });
 
     if (success) {
-      // 重新加载造型组列表（需要从当前 project 获取）
-      const groups = useAppearanceStore.getState().groups;
-      if (groups.length > 0) {
-        useAppearanceStore.getState().loadGroups(groups[0].project_id);
+      const { currentProjectId, selectedGroupId } = useAppearanceStore.getState();
+      if (currentProjectId !== null) {
+        useAppearanceStore.getState().loadGroups(currentProjectId);
+        useAppearanceStore.getState().loadStatus(currentProjectId);
+      }
+      if (selectedGroupId !== null) {
+        useAppearanceStore.getState().loadGroupPhotos(selectedGroupId, 1);
       }
     }
 
