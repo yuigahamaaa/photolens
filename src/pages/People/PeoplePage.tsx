@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useState } from "react";
-import { Card, Empty, message, Modal, Select, Segmented } from "antd";
+import { Card, Empty, Image, message, Modal, Pagination, Select, Segmented, Button, Checkbox } from "antd";
 import {
   TeamOutlined,
   ExclamationCircleOutlined,
@@ -7,6 +7,8 @@ import {
   LoadingOutlined,
   SkinOutlined,
   PictureOutlined,
+  StarFilled,
+  PlusOutlined,
 } from "@ant-design/icons";
 import { getColors, cardStyle as cardStyleBase } from "../../styles/theme";
 import { useAppStore } from "../../stores/appStore";
@@ -14,12 +16,14 @@ import { useFaceStore, initFaceEventListeners } from "../../stores/faceStore";
 import { useAppearanceStore, initAppearanceEventListeners } from "../../stores/appearanceStore";
 import PersonCard from "./components/PersonCard";
 import PersonPhotoGrid from "./components/PersonPhotoGrid";
+import AppearanceProjectSplitModal from "./components/AppearanceProjectSplitModal";
 
 type TabKey = "appearance" | "face";
 
 function PeoplePage() {
   const currentProject = useAppStore((s) => s.currentProject);
   const [activeTab, setActiveTab] = useState<TabKey>("appearance");
+  const [splitModalOpen, setSplitModalOpen] = useState(false);
   const colors = getColors(useAppStore((s) => s.theme));
 
   const ap = useAppearanceStore();
@@ -34,7 +38,7 @@ function PeoplePage() {
     if (currentProject) {
       ap.loadGroups(currentProject.id);
       ap.loadStatus(currentProject.id);
-      face.loadPersons();
+      face.loadPersons(currentProject.id);
       face.loadProcessingStatus(currentProject.id);
     }
   }, [currentProject]);
@@ -148,9 +152,21 @@ function PeoplePage() {
               <span style={{ cursor: "pointer", color: colors.error, marginLeft: 8 }} onClick={activeTab === "appearance" ? ap.cancelClassification : face.cancelClassification}>取消</span>
             </div>
           ) : (
-            <span style={{ cursor: "pointer", color: colors.primary, display: "flex", alignItems: "center", gap: 6 }} onClick={handleStart}>
-              <ScanOutlined /> {activeTab === "appearance" ? "开始造型分类" : "开始人脸分类"}
-            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <span style={{ cursor: "pointer", color: colors.primary, display: "flex", alignItems: "center", gap: 6 }} onClick={handleStart}>
+                <ScanOutlined /> {activeTab === "appearance" ? "开始造型分类" : "开始人脸分类"}
+              </span>
+              {activeTab === "appearance" && ap.groups.length > 0 && (
+                <Button
+                  size="small"
+                  icon={<PlusOutlined />}
+                  disabled={ap.selectedGroupIdsForSplit.length === 0}
+                  onClick={() => setSplitModalOpen(true)}
+                >
+                  创建项目{ap.selectedGroupIdsForSplit.length > 0 ? ` (${ap.selectedGroupIdsForSplit.length})` : ""}
+                </Button>
+              )}
+            </div>
           )}
         </div>
       </Card>
@@ -169,6 +185,11 @@ function PeoplePage() {
                     style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 8, cursor: "pointer",
                       background: g.id === ap.selectedGroupId ? colors.primaryMuted : "transparent",
                       border: g.id === ap.selectedGroupId ? `1px solid ${colors.primary}33` : "1px solid transparent", transition: "all 0.15s" }}>
+                    <Checkbox
+                      checked={ap.selectedGroupIdsForSplit.includes(g.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={() => ap.toggleGroupForSplit(g.id)}
+                    />
                     <div style={{ width: 40, height: 40, borderRadius: 8, background: colors.bgContent, display: "flex", alignItems: "center", justifyContent: "center" }}>
                       <SkinOutlined style={{ color: colors.primary, fontSize: 18 }} />
                     </div>
@@ -213,16 +234,76 @@ function PeoplePage() {
                   </span>
                 </div>
                 <div style={{ flex: 1, overflow: "auto" }}>
-                  {ap.groupPhotoIds.length > 0 ? (
+                  {ap.groupPhotos.length > 0 ? (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 8 }}>
-                      {ap.groupPhotoIds.map((id) => (
-                        <div key={id} style={{ aspectRatio: "1", background: colors.bgThumbnail, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                          <span style={{ color: colors.textMuted, fontSize: 11 }}>#{id}</span>
-                        </div>
-                      ))}
+                      <Image.PreviewGroup>
+                        {ap.groupPhotos.map((photo) => (
+                          <div
+                            key={photo.id}
+                            style={{
+                              position: "relative",
+                              aspectRatio: "1",
+                              background: colors.bgThumbnail,
+                              borderRadius: 8,
+                              overflow: "hidden",
+                              border: `1px solid ${colors.border}`,
+                            }}
+                          >
+                            {photo.thumbnail_data ? (
+                              <Image
+                                src={photo.thumbnail_data}
+                                alt={photo.filename}
+                                preview={{ src: photo.thumbnail_data }}
+                                style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                              />
+                            ) : (
+                              <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                                <span style={{ color: colors.textMuted, fontSize: 12 }}>无缩略图</span>
+                              </div>
+                            )}
+                            <span
+                              style={{
+                                position: "absolute",
+                                top: 4,
+                                left: 4,
+                                padding: "1px 6px",
+                                borderRadius: 3,
+                                fontSize: 10,
+                                fontWeight: 600,
+                                backgroundColor: "rgba(0,0,0,0.45)",
+                                color: colors.textPrimary,
+                              }}
+                            >
+                              {photo.file_type.toUpperCase()}
+                            </span>
+                            {photo.rating > 0 && (
+                              <div style={{ position: "absolute", bottom: 4, right: 4, display: "flex", gap: 1 }}>
+                                {Array.from({ length: photo.rating }).map((_, i) => (
+                                  <StarFilled key={i} style={{ fontSize: 10, color: colors.primary }} />
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </Image.PreviewGroup>
                     </div>
                   ) : <Empty description={<span style={{ color: colors.textMuted }}>暂无照片</span>} />}
                 </div>
+                {ap.groupPhotoTotal > 50 && (
+                  <div style={{ display: "flex", justifyContent: "center", paddingTop: 12 }}>
+                    <Pagination
+                      current={ap.groupPhotoPage}
+                      total={ap.groupPhotoTotal}
+                      pageSize={50}
+                      showSizeChanger={false}
+                      showQuickJumper
+                      size="small"
+                      onChange={(page) => {
+                        if (ap.selectedGroupId) ap.loadGroupPhotos(ap.selectedGroupId, page);
+                      }}
+                    />
+                  </div>
+                )}
               </div>
             ) : (
               <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -231,7 +312,7 @@ function PeoplePage() {
             )
           ) : face.selectedPersonId && face.persons.find((p) => p.id === face.selectedPersonId) ? (
             <PersonPhotoGrid person={face.persons.find((p) => p.id === face.selectedPersonId)!} photos={face.personPhotos} total={face.personPhotoTotal} page={face.personPhotoPage}
-              onPageChange={(page) => { if (face.selectedPersonId) face.loadPersonPhotos(face.selectedPersonId, page); }}
+              onPageChange={(page) => { if (face.selectedPersonId && currentProject) face.loadPersonPhotos(face.selectedPersonId, currentProject.id, page); }}
               onSetAvatar={async (photoId) => { if (face.selectedPersonId) { try { await face.setPersonAvatar(face.selectedPersonId, photoId); message.success("头像已更新"); } catch { message.error("设置失败"); } } }} />
           ) : (
             <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -240,6 +321,21 @@ function PeoplePage() {
           )}
         </Card>
       </div>
+      {currentProject && (
+        <AppearanceProjectSplitModal
+          open={splitModalOpen}
+          sourceProjectId={currentProject.id}
+          sourceProjectName={currentProject.name}
+          groups={ap.groups}
+          selectedGroupIds={ap.selectedGroupIdsForSplit}
+          onClose={() => setSplitModalOpen(false)}
+          onCompleted={(result) => {
+            setSplitModalOpen(false);
+            ap.clearGroupSplitSelection();
+            message.success(`已创建 ${result.created_projects.length} 个项目，复制 ${result.copied_files} 个文件`);
+          }}
+        />
+      )}
     </div>
   );
 }
