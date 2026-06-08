@@ -4,3 +4,4 @@
 /// commands 调用 services，services 调用 db + core。
 
 pub mod project_service;
+pub mod project_split_service;
