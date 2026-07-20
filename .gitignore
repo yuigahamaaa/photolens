@@ -9,3 +9,15 @@ src-tauri/target/
 .codegraph/
 *.lockb
 Thumbs.db
+
+# ONNX 模型文件（体积大，不纳入版本控制，见 README 下载说明）
+*.onnx
+# 构建产物
+*.exe
+*.dmg
+*.app
+*.msi
+*.deb
+*.AppImage
+# 测试用真实照片（涉及隐私，不纳入版本控制）
+tests/fixtures/photos/

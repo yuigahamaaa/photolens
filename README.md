@@ -56,6 +56,19 @@ cd src-tauri && cargo test --lib
 npm run typecheck
 ```
 
+## 模型文件
+
+人脸识别依赖 ONNX 模型（体积较大，未纳入版本控制）：
+
+- `det_10g.onnx` — 人脸检测模型
+- `w600k_r50.onnx` — 人脸特征提取模型
+
+下载后放到 `src-tauri/resources/models/` 目录（开发模式）或应用数据目录的 `.photolens/models/` 下。模型来源于 [InsightFace](https://github.com/deepinsight/insightface)。
+
+## 测试照片
+
+`tests/fixtures/photos/` 下的真实测试照片涉及隐私，未纳入版本控制。人脸识别 benchmark 测试在照片缺失时会自动跳过。
+
 ## 数据库约定
 
 - WAL 日志模式，`synchronous=NORMAL`
